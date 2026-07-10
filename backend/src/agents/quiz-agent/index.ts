@@ -11,7 +11,7 @@ export const quizAgent = new Agent({
   name: 'Quiz Agent',
   instructions: promptContent,
   // outputType: QuizResult,
-  model: 'llama-3.3-70b-versatile',
+  model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.7,
     maxTokens: 2000

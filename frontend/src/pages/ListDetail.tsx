@@ -1,608 +1,204 @@
-import { 
-  Box, 
-  Button, 
-  Text, 
-  Flex, 
- 
-  IconButton, 
-  useDisclosure, 
-  Container, 
-  Heading, 
-  Icon,
-  useToast,
-  Spinner,
-  Center,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  Select,
-  FormControl,
-  FormLabel,
-  VStack
-} from '@chakra-ui/react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { useState, useEffect } from 'react';
-import { Word, WordList } from '../types';
-import { ArrowBackIcon, DeleteIcon } from '@chakra-ui/icons';
-import { FaGraduationCap, FaGamepad, FaPlus, FaBookOpen, FaMicrophone } from 'react-icons/fa';
-import { GiTreeBranch } from 'react-icons/gi';
-import { AddWordModal } from '../components/AddWordModal';
-import { ProgressIndicator, OverallProgress } from '../components/ProgressIndicator';
-// Voice agent modal component removed - now using dedicated page
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useToast } from '../components/ui/Toast';
+import { useDisclosure } from '../hooks/useDisclosure';
 import { apiService } from '../services/api';
-import { UserPreferences } from '../types';
+import { Word, WordList, UserPreferences } from '../types';
+import { AddWordModal } from '../components/AddWordModal';
+import { BackLink } from '../components/ui/BackLink';
+import { Button } from '../components/ui/Button';
+import { ProgressTrack } from '../components/ui/ProgressTrack';
+import { Pill } from '../components/ui/Pill';
+import { FaVolumeUp, FaPlus, FaSearch } from 'react-icons/fa';
+import { EmptyState } from '../components/ui/EmptyState';
 
-// Animation keyframes removed for build compatibility
-
-// Dynamic color generator
-const generateColor = (word: string) => {
-  // Generate a hue based on the word's characters
-  const hue = word.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % 360;
-  // Use fixed saturation and lightness for consistency
-  return `hsl(${hue}, 70%, 25%)`;
-};
-
-// Generate hover color (slightly lighter version)
-const generateHoverColor = (word: string) => {
-  if (!word) return `hsl(0, 70%, 30%)`;
-  const hue = word.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % 360;
-  return `hsl(${hue}, 70%, 30%)`;
-};
-
-const MotionBox = motion(Box);
-
-const fadeIn = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 }
-};
-
-export const ListDetail = () => {
+export const ListDetail: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
-  
+
   const [list, setList] = useState<WordList | null>(null);
   const [words, setWords] = useState<Word[]>([]);
-  const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [lightReadingLevel, setLightReadingLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
-  const [generatingReading, setGeneratingReading] = useState(false);
-  const [userPreferences, setUserPreferences] = useState<UserPreferences | null>(null);
-  
-  const { 
-    isOpen: isReadingModalOpen, 
-    onOpen: onReadingModalOpen, 
-    onClose: onReadingModalClose 
-  } = useDisclosure();
-
-  // Voice agent modal state removed - now using dedicated page
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     const fetchListDetails = async () => {
       if (!id) return;
-      
       try {
-        // Fetch list details, words, and user preferences in parallel
-        const [listData, wordsData, preferencesData] = await Promise.all([
+        const [listData, wordsData] = await Promise.all([
           apiService.getList(id),
-          apiService.getWords(id),
-          apiService.getPreferences()
+          apiService.getWords(id)
         ]);
-        
         setList(listData);
         setWords(wordsData);
-        setUserPreferences(preferencesData);
       } catch (error) {
-        console.error('Error fetching list details:', error);
-        toast({
-          title: 'Error loading list',
-          description: 'Please try again later',
-          status: 'error',
-          duration: 5000,
-          isClosable: true,
-        });
+        toast({ title: 'Error loading list', status: 'error', duration: 5000, isClosable: true });
         navigate('/lists');
       } finally {
         setIsLoading(false);
       }
     };
-
     fetchListDetails();
   }, [id, navigate, toast]);
 
-  const handleAddWord = async (word: string): Promise<void> => {
+  const handleAddWord = async (word: string) => {
     try {
       const newWord = await apiService.addWord(id!, word);
-      setWords(prevWords => [newWord, ...prevWords]);
-      toast({
-        title: 'Word added successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
+      setWords((prev) => [newWord, ...prev]);
+      toast({ title: 'Word added', status: 'success', duration: 3000, isClosable: true });
       onClose();
-    } catch (error) {
-      console.error('Error adding word:', error);
-      toast({
-        title: 'Error adding word',
-        description: 'Please try again later',
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
+    } catch {
+      toast({ title: 'Error adding word', status: 'error', duration: 5000, isClosable: true });
     }
   };
 
-  const handleDeleteWord = async (wordId: string) => {
-    try {
-      await apiService.deleteWord(id!, wordId);
-      setWords(prevWords => prevWords.filter(word => word.id !== wordId));
-      toast({
-        title: 'Word deleted successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-    } catch (error) {
-      console.error('Error deleting word:', error);
-      toast({
-        title: 'Error deleting word',
-        description: 'Please try again later',
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
-    }
-  };
-
-  const handleDeleteList = async () => {
-    if (!id || !window.confirm('Are you sure you want to delete this list? This action cannot be undone.')) return;
-    
-    try {
-      await apiService.deleteList(id);
-      toast({
-        title: 'List deleted successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      navigate('/lists');
-    } catch (error) {
-      console.error('Error deleting list:', error);
-      toast({
-        title: 'Error deleting list',
-        description: 'Please try again later',
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
-    }
-  };
-
-  const handleGenerateLightReading = async () => {
-    if (!id || words.length === 0) return;
-    
-    setGeneratingReading(true);
-    try {
-      const reading = await apiService.generateLightReading(id, lightReadingLevel);
-      
-      // Navigate to a new reading page with the generated content
-      navigate(`/reading/${id}`, { 
-        state: { 
-          reading, 
-          list, 
-          level: lightReadingLevel 
-        } 
-      });
-      
-      onReadingModalClose();
-    } catch (error) {
-      console.error('Error generating light reading:', error);
-      toast({
-        title: 'Error generating reading',
-        description: 'Please try again later',
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
-    } finally {
-      setGeneratingReading(false);
-    }
-  };
+  const filteredWords = words.filter(w => w.value.toLowerCase().includes(searchQuery.toLowerCase()) || w.meaning?.toLowerCase().includes(searchQuery.toLowerCase()));
 
   if (isLoading) {
     return (
-      <Center h="calc(100vh - 64px)">
-        <Spinner size="xl" color="green.400" thickness="4px" />
-      </Center>
+      <div className="flex justify-center items-center h-[50vh]">
+        <div className="w-8 h-8 border-4 border-[var(--border)] border-t-[var(--accent)] rounded-full animate-spin" />
+      </div>
     );
   }
 
-  if (!list) {
-    return (
-      <Container maxW="container.xl" py={8} px={{ base: 4, md: 8 }}>
-        <Box textAlign="center" py={10}>
-          <Text>List not found</Text>
-          <Button 
-            onClick={() => navigate('/lists')} 
-            mt={4}
-            colorScheme="green"
-          >
-            Back to Lists
-          </Button>
-        </Box>
-      </Container>
-    );
+  if (!list) return null;
+
+  const toReviewCount = words.filter(w => (w.learnedPoint || 0) < 50).length;
+
+  let timeAgo = 'Just now';
+  if (list.lastReviewedAt) {
+    const days = Math.floor((new Date().getTime() - new Date(list.lastReviewedAt).getTime()) / (1000 * 3600 * 24));
+    if (days > 0) timeAgo = `${days}d ago`;
+    else timeAgo = 'Today';
+  } else {
+    timeAgo = 'Never';
   }
 
   return (
-    <Container maxW="container.xl" py={8} px={{ base: 4, md: 8 }}>
-      <MotionBox
-        initial="hidden"
-        animate="visible"
-        variants={fadeIn}
-        transition={{ duration: 0.5 }}
-        p={4}
-      >
-        <Flex mb={6} justify="space-between" align="center">
-          <Flex align="center" gap={2}>
-            <IconButton
-              aria-label="Go back"
-              icon={<ArrowBackIcon />}
-              variant="ghost"
-              onClick={() => navigate(-1)}
-              size="lg"
-              _hover={{
-                transform: 'translateY(-2px)',
-                color: 'green.400'
-              }}
-              transition="all 0.2s"
-            />
-            <Heading 
-              as="h1" 
-              size="xl"
-              bgGradient="linear(to-r, green.400, brand.400)"
-              bgClip="text"
-              display="flex"
-              alignItems="center"
-              gap={2}
-            >
-              <Icon 
-                as={GiTreeBranch} 
-                color="green.400"
-                style={{ animation: 'sparkle 3s ease infinite' }}
-              />
-              {list.name}
-            </Heading>
-          </Flex>
-          <IconButton
-            aria-label="Delete list"
-            icon={<DeleteIcon />}
-            variant="ghost"
-            colorScheme="red"
-            onClick={handleDeleteList}
-            size="lg"
-            _hover={{
-              bg: 'red.900',
-              transform: 'scale(1.1)'
-            }}
-            transition="all 0.2s"
+    <div className="max-w-5xl mx-auto pb-20">
+      <BackLink to="/lists">Library</BackLink>
+
+      <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between mb-12">
+        <div className="max-w-2xl">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
+            {list.context || 'General'}
+          </p>
+          <h1 className="font-serif text-[34px] leading-tight tracking-tight text-[var(--foreground)] mb-4">
+            {list.name}
+          </h1>
+          <p className="text-[15px] leading-relaxed text-[var(--text-secondary)]">
+            {list.description || 'No description provided.'}
+          </p>
+        </div>
+        <div className="flex items-center gap-3 shrink-0 md:mt-12">
+          <Link to={`/learn/${list.id}`}>
+            <Button variant="secondary" className="!rounded-lg px-6 py-2 bg-white font-medium shadow-sm">
+              <span className="opacity-70 mr-1">🎓</span> Learn
+            </Button>
+          </Link>
+          <Link to={`/quiz/${list.id}`}>
+            <Button variant="secondary" className="!rounded-lg px-6 py-2 bg-[var(--surface-alt)] font-medium shadow-none border-transparent text-[var(--text-secondary)]">
+              <span className="opacity-70 mr-1">🎯</span> Quiz yourself
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-6 py-6 border-y border-[var(--border)] mb-10">
+        <div className="flex flex-col gap-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Words</span>
+          <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{list.wordCount || 0}</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Learned</span>
+          <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{list.averageProgress || 0}%</span>
+          <span className="text-xs text-[var(--text-secondary)]">Average across all words</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Last opened</span>
+          <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{timeAgo}</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">To review</span>
+          <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{toReviewCount}</span>
+          <span className="text-xs text-[var(--text-secondary)]">Words below 50% mastery</span>
+        </div>
+      </div>
+
+      <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
+        <div className="relative w-full md:w-80">
+          <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+          <input 
+            type="text" 
+            placeholder="Find a word in this list..." 
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 bg-white border border-[var(--border)] rounded-lg text-sm text-[var(--foreground)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/15 focus:border-[var(--accent)] transition-all shadow-sm"
           />
-        </Flex>
+        </div>
+        <Button onClick={onOpen} variant="secondary" className="w-full md:w-auto !rounded-lg bg-white shadow-sm font-medium px-5">
+          <FaPlus className="text-xs text-[var(--text-secondary)] mr-1" />
+          Add a word
+        </Button>
+      </div>
 
-        {/* Overall Progress Section */}
-        {words.length > 0 && (
-          <Box mb={6}>
-            <OverallProgress words={words} size="md" />
-          </Box>
-        )}
-        
-        <Flex 
-          justify="space-between" 
-          align="center" 
-          mb={6}
-          direction={{ base: 'column', md: 'row' }}
-          gap={4}
-        >
-          <Box maxW="container.md">
-            <Text color="gray.400" fontSize="lg">{list.description}</Text>
-            {list.context && (
-              <Text color="gray.500" fontSize="md" mt={2}>
-                Context: {list.context}
-              </Text>
-            )}
-          </Box>
-          <Flex gap={3} flexWrap="wrap" justify={{ base: 'center', md: 'flex-end' }}>
-            <Button 
-              variant="ghost" 
-              leftIcon={<FaGraduationCap />}
-              colorScheme="green"
-              _hover={{ 
-                transform: 'translateY(-2px)',
-              }}
-              transition="all 0.2s"
-              size="lg"
-              isDisabled={words.length === 0}
-              onClick={() => navigate(`/learn/${list!.id}`, { state: { list } })}
-            >
-              Learn
-            </Button>
-            <Button 
-              variant="ghost"
-              leftIcon={<FaGamepad />}
-              colorScheme="orange"
-              _hover={{ 
-                transform: 'translateY(-2px)',
-              }}
-              transition="all 0.2s"
-              size="lg"
-              isDisabled={words.length === 0}
-              onClick={() => navigate(`/quiz/${list!.id}`, { state: { list } })}
-            >
-              Quiz
-            </Button>
-            <Button 
-              variant="ghost"
-              leftIcon={<FaBookOpen />}
-              colorScheme="purple"
-              _hover={{ 
-                transform: 'translateY(-2px)',
-              }}
-              transition="all 0.2s"
-              size="lg"
-              isDisabled={words.length === 0}
-              onClick={onReadingModalOpen}
-            >
-              Light Reading
-            </Button>
-            <Button 
-              variant="ghost"
-              leftIcon={<FaMicrophone />}
-              colorScheme="blue"
-              _hover={{ 
-                transform: 'translateY(-2px)',
-              }}
-              transition="all 0.2s"
-              size="lg"
-              isDisabled={words.length === 0}
-              onClick={() => navigate(`/voice-chat/${list!.id}`, { 
-                state: { 
-                  config: {
-                    listId: list!.id,
-                    listName: list!.name,
-                    listContext: list!.context,
-                    userLanguages: {
-                      baseLanguage: userPreferences?.baseLanguage || 'English',
-                      targetLanguage: userPreferences?.targetLanguage || 'English'
-                    }
-                  },
-                  listName: list!.name
-                } 
-              })}
-            >
-              Voice Chat
-            </Button>
-            <Button 
-              variant="solid"
-              colorScheme="green"
-              leftIcon={<FaPlus />}
-              _hover={{ 
-                transform: 'translateY(-2px)',
-              }}
-              transition="all 0.2s"
-              size="lg"
-              onClick={onOpen}
-            >
-              Add Word
-            </Button>
-          </Flex>
-        </Flex>
-
-        <Box 
-          bg="slate.800"
-          borderRadius="xl"
-          borderWidth="1px"
-          borderColor="slate.700"
-          overflow="hidden"
-          _hover={{ borderColor: 'slate.600' }}
-          transition="all 0.2s"
-        >
-          {words.length === 0 ? (
-            <Flex 
-              direction="column" 
-              align="center" 
-              gap={4} 
-              py={12}
-              px={4}
-            >
-              <Icon 
-                as={GiTreeBranch} 
-                boxSize={12} 
-                color="green.400" 
-                style={{ animation: 'sparkle 3s ease infinite' }}
-              />
-              <Text color="gray.400" fontSize="lg" textAlign="center">
-                Your tree is empty! Add some words to help it grow. 🌱
-              </Text>
-              <Button
-                variant="outline"
-                colorScheme="green"
-                leftIcon={<FaPlus />}
-                onClick={onOpen}
-                size="lg"
-                _hover={{
-                  transform: 'translateY(-2px)',
-                }}
-                transition="all 0.2s"
-              >
-                Add Your First Word
-              </Button>
-            </Flex>
-          ) : (
-            <Box p={4}>
-              {words.map((word: Word, index: number) => (
-                <MotionBox
-                  key={word.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  whileHover={{ 
-                    x: 10,
-                    backgroundColor: generateHoverColor(word.value),
-                  }}
-                  transition={{ 
-                    duration: 0.3, 
-                    delay: index * 0.1,
-                    type: "tween",
-                    ease: "easeOut"
-                  }}
-                  onClick={() => navigate(`/words/${word.id}`)}
-                  p={4}
-                  mb={2}
-                  borderRadius="lg"
-                  bg={generateColor(word.value)}
-                  position="relative"
-                  cursor="pointer"
-                >
-                  <Flex justify="space-between" align="center">
-                    <Box w="full">
-                      <Text 
-                        fontSize="xl" 
-                        fontWeight="bold" 
-                        color="white"
-                        mb={2}
-                      >
-                        {word.value}
-                      </Text>
-                      
-                      {/* Progress Indicator */}
-                      <Box mb={selectedWord === word.id ? 3 : 2}>
-                        <ProgressIndicator 
-                          learnedPoint={word.learnedPoint || 0} 
-                          size="sm" 
-                          showLabel={true}
-                          showBadge={true}
-                        />
-                      </Box>
-                      
-                      {selectedWord === word.id && (
-                        <Text 
-                          color="gray.200" 
-                          fontSize="md"
-                          transition="all 0.3s"
-                        >
-                          {word.meaning}
-                        </Text>
-                      )}
-                    </Box>
-                    <Box
-                      onMouseEnter={(e) => {
-                        e.stopPropagation();
-                        setSelectedWord(word.id);
-                      }}
-                      onMouseLeave={(e) => {
-                        e.stopPropagation();
-                        if (selectedWord !== word.id) {
-                          setSelectedWord(null);
-                        }
-                      }}
-                    >
-                      <IconButton
-                        aria-label="Delete word"
-                        icon={<DeleteIcon />}
-                        variant="ghost"
-                        colorScheme="red"
-                        opacity={selectedWord === word.id ? 1 : 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteWord(word.id);
-                        }}
-                        _hover={{
-                          transform: 'scale(1.1)',
-                        }}
-                        transition="all 0.2s"
-                      />
-                    </Box>
-                  </Flex>
-                </MotionBox>
-              ))}
-            </Box>
-          )}
-        </Box>
-
-        <AddWordModal
-          isOpen={isOpen}
-          onClose={onClose}
-          onAddWord={handleAddWord}
-          listName={list?.name || ''}
+      {words.length === 0 ? (
+        <EmptyState
+          title="This list is empty"
+          body="Start adding words to build your vocabulary collection."
+          action={<Button onClick={onOpen}>Add First Word</Button>}
         />
+      ) : (
+        <div className="border border-[var(--border)] rounded-xl bg-white overflow-hidden shadow-sm">
+          <div className="grid grid-cols-[minmax(150px,1fr)_minmax(200px,2fr)_minmax(120px,1fr)_minmax(200px,1fr)] gap-4 px-6 py-3 border-b border-[var(--border)] bg-white text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+            <div>Word</div>
+            <div>Meaning</div>
+            <div>Part of speech</div>
+            <div>Mastery</div>
+          </div>
+          <div className="divide-y divide-[var(--border)]">
+            {filteredWords.map((word) => {
+              const p = word.learnedPoint || 0;
+              let mStatus = "New";
+              if (p >= 70) mStatus = "Strong";
+              else if (p >= 30) mStatus = "Growing";
 
-        {/* Light Reading Level Selection Modal */}
-        <Modal isOpen={isReadingModalOpen} onClose={onReadingModalClose} size="md">
-          <ModalOverlay />
-          <ModalContent>
-            <ModalHeader>
-              <Flex align="center" gap={2}>
-                <FaBookOpen color="purple" />
-                <Text color="purple.400">Generate Light Reading</Text>
-              </Flex>
-            </ModalHeader>
-            <ModalCloseButton />
-            <ModalBody>
-              <VStack spacing={4} align="stretch">
-                <Text fontSize="sm" color="gray.400">
-                  Create a personalized reading passage using the words from "{list?.name}". 
-                  Choose your preferred difficulty level:
-                </Text>
-                
-                <FormControl>
-                  <FormLabel color="purple.300">Reading Level</FormLabel>
-                  <Select 
-                    value={lightReadingLevel} 
-                    onChange={(e) => setLightReadingLevel(e.target.value as 'beginner' | 'intermediate' | 'advanced')}
-                    bg="slate.700"
-                    borderColor="slate.600"
-                    _focus={{ borderColor: 'purple.400' }}
-                  >
-                    <option value="beginner">Beginner - Simple sentences and basic vocabulary</option>
-                    <option value="intermediate">Intermediate - Natural flow with moderate complexity</option>
-                    <option value="advanced">Advanced - Complex sentences and sophisticated language</option>
-                  </Select>
-                </FormControl>
+              return (
+                <div key={word.id} className="grid grid-cols-[minmax(150px,1fr)_minmax(200px,2fr)_minmax(120px,1fr)_minmax(200px,1fr)] gap-4 px-6 py-4 items-center bg-white hover:bg-[var(--surface-alt)] transition-colors">
+                  <div className="flex items-center gap-3">
+                    <button className="text-[var(--text-muted)] hover:text-[var(--foreground)] transition-colors">
+                      <FaVolumeUp className="text-sm" />
+                    </button>
+                    <span className="font-serif text-[17px] text-[var(--foreground)]">{word.value}</span>
+                  </div>
+                  <div className="text-[14px] text-[var(--foreground)] line-clamp-2 pr-4 leading-relaxed">
+                    {word.meaning || '-'}
+                  </div>
+                  <div>
+                    {word.partOfSpeech ? (
+                      <Pill tone="neutral" className="!px-3 py-1 font-normal text-[12px] capitalize !bg-transparent border-[var(--border-strong)]">{word.partOfSpeech}</Pill>
+                    ) : (
+                      <span className="text-[var(--text-muted)] text-sm">-</span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-4 pr-2">
+                    <span className="text-[13px] font-medium text-[var(--foreground)] w-16">{mStatus}</span>
+                    <div className="flex-1 max-w-[120px] flex items-center gap-3">
+                      <ProgressTrack value={p} />
+                      <span className="text-[13px] font-medium text-[var(--text-secondary)] w-8 text-right">{p}%</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
-                <Box p={3} bg="purple.50" borderRadius="md" borderLeft="4px solid" borderColor="purple.400">
-                  <Text fontSize="sm" color="purple.700">
-                    💡 The reading will include {Math.min(12, words.length)} randomly selected words from your list 
-                    {words.length > 12 && ` (out of ${words.length} total)`} in a contextual story or article
-                    {list?.context && ` related to "${list.context}"`}.
-                  </Text>
-                </Box>
-              </VStack>
-            </ModalBody>
-            <ModalFooter>
-              <Button variant="ghost" mr={3} onClick={onReadingModalClose}>
-                Cancel
-              </Button>
-              <Button
-                colorScheme="purple"
-                onClick={handleGenerateLightReading}
-                isLoading={generatingReading}
-                loadingText="Creating Reading..."
-                leftIcon={<FaBookOpen />}
-              >
-                Generate Reading
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-
-        {/* Voice Agent Modal removed - now using dedicated page at /voice-chat/:listId */}
-      </MotionBox>
-    </Container>
+      <AddWordModal isOpen={isOpen} onClose={onClose} onAddWord={handleAddWord} listName={list.name} />
+    </div>
   );
-}; 
+};

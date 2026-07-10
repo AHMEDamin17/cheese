@@ -28,11 +28,14 @@ const getQuestionTypes = async (userId: string): Promise<QuestionType[]> => {
     : ['multiple_choice', 'fill_blank', 'true_false', 'sentence_completion'];
 };
 
-router.post('/:listId/start', validate(listIdSchema), async (req, res) => {
+router.post('/:listId/start', validate(listIdSchema), async (req, res, next) => {
   try {
     const { listId } = req.params;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
     const [list, words] = await Promise.all([
-      WordList.findById(listId).lean(),
+      WordList.findOne({ _id: listId, userId }).lean(),
       Word.find({ 'ownedByLists.listId': listId }).lean()
     ]);
 
@@ -41,7 +44,7 @@ router.post('/:listId/start', validate(listIdSchema), async (req, res) => {
 
     const transformed = transformWords(words, listId);
     const shuffled = transformed.sort(() => Math.random() - 0.5);
-    const questionTypes = await getQuestionTypes(req.headers['user-id'] as string);
+    const questionTypes = await getQuestionTypes(userId);
     const questions = await quizAgentService.generateQuestions(shuffled.slice(0, 5), list.context || 'General', questionTypes);
 
     res.json({ 
@@ -50,16 +53,18 @@ router.post('/:listId/start', validate(listIdSchema), async (req, res) => {
       list: { id: list._id.toString(), name: list.name, context: list.context }
     });
   } catch (error) {
-    console.error('Error starting quiz:', error);
-    res.status(500).json({ message: 'Error starting quiz' });
+    next(error);
   }
 });
 
-router.post('/:listId/more', validate(listIdSchema), async (req, res) => {
+router.post('/:listId/more', validate(listIdSchema), async (req, res, next) => {
   try {
     const { listId } = req.params;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
     const [list, words] = await Promise.all([
-      WordList.findById(listId).lean(),
+      WordList.findOne({ _id: listId, userId }).lean(),
       Word.find({ 'ownedByLists.listId': listId }).lean()
     ]);
 
@@ -68,21 +73,25 @@ router.post('/:listId/more', validate(listIdSchema), async (req, res) => {
 
     const transformed = transformWords(words, listId);
     const selected = shuffleArray(transformed).slice(0, 5);
-    const questionTypes = await getQuestionTypes(req.headers['user-id'] as string);
+    const questionTypes = await getQuestionTypes(userId);
     const questions = await quizAgentService.generateQuestions(selected, list.context || 'General', questionTypes);
 
     res.json({ questions });
   } catch (error) {
-    console.error('Error getting more questions:', error);
-    res.status(500).json({ message: 'Error getting more questions' });
+    next(error);
   }
 });
 
-router.put('/:listId/learned-points', validate(updatePointsSchema), async (req, res) => {
+router.put('/:listId/learned-points', validate(updatePointsSchema), async (req, res, next) => {
   try {
     const { listId } = req.params;
     const { results } = req.body;
-    
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
+    const list = await WordList.findOne({ _id: listId, userId }).lean();
+    if (!list) return res.status(404).json({ message: 'List not found or unauthorized' });
+
     console.log('Updating learned points for list:', listId);
     console.log('Results:', results);
     
@@ -113,8 +122,7 @@ router.put('/:listId/learned-points', validate(updatePointsSchema), async (req, 
     
     res.json({ message: 'Learned points updated successfully' });
   } catch (error) {
-    console.error('Error updating learned points:', error);
-    res.status(500).json({ message: 'Error updating learned points' });
+    next(error);
   }
 });
 

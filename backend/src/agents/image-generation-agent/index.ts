@@ -11,7 +11,7 @@ const promptContent = fs.readFileSync(promptPath, 'utf-8');
 export const imageGenerationAgent = new Agent({
   name: 'AI Image Generation Agent',
   instructions: promptContent,
-  model: 'llama-3.3-70b-versatile',
+  model: 'llama-3.1-8b-instant',
   tools: [generateAiImage],
   // // outputType: ImageGenerationResult, // Disabled for Groq compatibility
   modelSettings: {

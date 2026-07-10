@@ -1,355 +1,147 @@
-import {
-  Box,
-  Button,
-  Container,
-  Flex,
-  Heading,
-  Icon,
-  Text,
-  useDisclosure,
-  VStack,
-  Badge,
-  SimpleGrid,
-  useToast,
-  Spinner,
-  Center
-} from '@chakra-ui/react';
-import { motion } from 'framer-motion';
-import { GiTreeBranch } from 'react-icons/gi';
-import { FaPlus, FaGamepad, FaBook, FaFeatherAlt, FaEye } from 'react-icons/fa';
-import { CreateListModal } from '../components/CreateListModal';
-import { ProgressIndicator } from '../components/ProgressIndicator';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { useState, useEffect } from 'react';
-import { WordList } from '../types';
+import { useDisclosure } from '../hooks/useDisclosure';
+import { useToast } from '../components/ui/Toast';
+import { CreateListModal } from '../components/CreateListModal';
 import { apiService } from '../services/api';
-import { designTokens } from '../theme/design-system';
+import { WordList } from '../types';
+import { ViewHeader } from '../components/ui/ViewHeader';
+import { Button } from '../components/ui/Button';
+import { EmptyState } from '../components/ui/EmptyState';
+import { FaPlus, FaClock, FaArrowRight } from 'react-icons/fa';
 
-// Animation keyframes removed for build compatibility
-
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1
-    }
-  }
-};
-
-const item = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0 }
-};
-
-export const Lists = () => {
+export const Lists: React.FC = () => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const toast = useToast();
   const [lists, setLists] = useState<WordList[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const fetchLists = async () => {
+    (async () => {
       try {
-        const listsData = await apiService.getLists();
-        setLists(listsData);
-        
-        // Word counts and progress are now included in the API response
-      } catch (error) {
-        console.error('Error fetching lists:', error);
-        toast({
-          title: 'Error fetching lists',
-          description: 'Please try again later',
-          status: 'error',
-          duration: 5000,
-          isClosable: true,
-        });
+        setLists(await apiService.getLists());
+      } catch {
+        toast({ title: 'Error fetching lists', status: 'error', duration: 5000 });
       } finally {
         setIsLoading(false);
       }
-    };
-
-    fetchLists();
+    })();
   }, [toast]);
 
   const handleCreateList = async (name: string, description: string, context: string) => {
     try {
       const newList = await apiService.createList({ name, description, context });
-      setLists(prevLists => [newList, ...prevLists]);
-      // Word count and progress are now included in the API response
-      toast({
-        title: 'List created successfully',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
+      setLists((prev) => [newList, ...prev]);
+      toast({ title: 'List created!', status: 'success', duration: 3000 });
       onClose();
-    } catch (error) {
-      console.error('Error creating list:', error);
-      toast({
-        title: 'Error creating list',
-        description: 'Please try again later',
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
+    } catch {
+      toast({ title: 'Error creating list', status: 'error', duration: 5000 });
     }
   };
 
   if (isLoading) {
     return (
-      <Center h="calc(100vh - 64px)">
-        <Spinner size="xl" color="green.500" thickness="4px" />
-      </Center>
+      <div className="flex justify-center items-center h-[50vh]">
+        <div className="w-8 h-8 border-4 border-[var(--border)] border-t-[var(--accent)] rounded-full animate-spin" />
+      </div>
     );
   }
 
   return (
-    <Container maxW="container.xl" py={8} px={{ base: 4, md: 8 }}>
-      <VStack spacing={8} align="stretch">
-        <Flex 
-          justify="space-between" 
-          align={{ base: 'flex-start', md: 'center' }}
-          direction={{ base: 'column', md: 'row' }}
-          gap={4}
-        >
-          <Box>
-            <Heading 
-              as="h1" 
-              size="2xl"
-              color="green.500"
-              display="flex"
-              alignItems="center"
-              gap={3}
-            >
-              <Flex align="center" gap={2}>
-                <Icon 
-                  as={GiTreeBranch} 
-                  boxSize={10} 
-                  color="green.500"
-                  style={{ animation: 'sparkle 3s ease infinite' }}
-                />
-                <Icon 
-                  as={FaFeatherAlt} 
-                  boxSize={8} 
-                  color="orange.400"
-                  transform="rotate(-45deg)"
-                  style={{ animation: 'sparkle 2s ease infinite' }}
-                  ml={-4}
-                  mt={-4}
-                />
-              </Flex>
-              My Word Trees
-            </Heading>
-            <Text mt={2} color="gray.400" fontSize="lg">
-              Plant and grow your vocabulary with WordPecker! 🌱
-            </Text>
-          </Box>
-          <Button
-            leftIcon={<FaPlus />}
-            colorScheme="green"
-            size="lg"
-            onClick={onOpen}
-            _hover={{
-              transform: 'translateY(-2px)',
-              animation: 'sparkle 1s ease infinite'
-            }}
-            transition="all 0.2s"
-            w={{ base: 'full', md: 'auto' }}
-          >
-            Plant New Tree
+    <div className="max-w-5xl mx-auto space-y-10">
+      <ViewHeader
+        eyebrow="Your Library"
+        title="A small shelf of words, kept by hand."
+        description="Each list is a quiet project — words you've chosen to remember, with examples and progress over time. Start a new one, or pick up where you left off."
+        action={
+          <Button onClick={onOpen} variant="secondary" className="!rounded-lg !bg-[var(--surface-alt)] !border-transparent !text-[var(--text-secondary)]">
+            <FaPlus className="text-xs mr-1" />
+            Start a new list
           </Button>
-        </Flex>
+        }
+      />
 
-        <SimpleGrid
-          columns={{ base: 1, md: 2, lg: 3 }}
-          spacing={6}
-          as={motion.div}
-          variants={container}
-          initial="hidden"
-          animate="show"
-        >
+      {lists.length === 0 ? (
+        <EmptyState
+          title="Your library is empty"
+          body="Create your first list to start building your vocabulary."
+          action={
+            <Button onClick={onOpen} variant="primary">
+              Create First List
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {lists.map((list) => {
             const wordCount = list.wordCount || 0;
-            
-            return (
-              <Box
-                key={list.id}
-                as={motion.div}
-                variants={item}
-                whileHover={{ 
-                  y: -5,
-                  transition: { duration: 0.2 }
-                }}
-              >
-                <Box
-                  layerStyle="card"
-                  h="full"
-                  position="relative"
-                  overflow="hidden"
-                  borderWidth="1px"
-                  borderColor={designTokens.cardVariants.userList.borderColor}
-                  _hover={{
-                    borderColor: designTokens.cardVariants.userList.hoverBorderColor,
-                    shadow: designTokens.cardVariants.userList.hoverShadow
-                  }}
-                  transition="all 0.3s"
-                  p={5}
-                  borderRadius="xl"
-                  minH="320px"
-                >
-                  <VStack spacing={4} h="full" align="stretch">
-                    {/* Header Section */}
-                    <Box>
-                      <Flex justify="space-between" align="flex-start" mb={3}>
-                        <Flex align="center" gap={2} flex={1} pr={3}>
-                          <Icon as={GiTreeBranch} color="green.500" boxSize={6} />
-                          <VStack align="flex-start" spacing={1} flex={1}>
-                            <Text 
-                              fontWeight="bold"
-                              fontSize="lg"
-                              color="white"
-                              noOfLines={1}
-                              lineHeight="1.2"
-                            >
-                              {list.name}
-                            </Text>
-                            <Text 
-                              color="gray.400" 
-                              fontSize="xs"
-                              noOfLines={1}
-                            >
-                              My Word Tree
-                            </Text>
-                          </VStack>
-                        </Flex>
-                        
-                        {/* Stats in top right */}
-                        <VStack spacing={1} align="flex-end" flexShrink={0} w="100px">
-                          <Badge 
-                            bg={wordCount > 0 ? designTokens.badgeColors.secondary : designTokens.badgeColors.neutral}
-                            color="white"
-                            variant="solid"
-                            fontSize="xs"
-                            px={2}
-                            py={1}
-                            w="full"
-                            textAlign="center"
-                          >
-                            {wordCount} words
-                          </Badge>
-                          {wordCount > 0 && list.masteredWords && list.masteredWords > 0 && (
-                            <Badge 
-                              bg={designTokens.badgeColors.primary}
-                              color="white"
-                              variant="solid"
-                              fontSize="xs"
-                              px={2}
-                              py={1}
-                              w="full"
-                              textAlign="center"
-                            >
-                              🎓 {list.masteredWords}
-                            </Badge>
-                          )}
-                        </VStack>
-                      </Flex>
-                      
-                      {/* Description */}
-                      <Text 
-                        color="gray.400" 
-                        fontSize="sm"
-                        noOfLines={2}
-                        lineHeight="1.4"
-                        mb={3}
-                      >
-                        {list.description}
-                      </Text>
-                    </Box>
+            const progress = list.averageProgress || 0;
 
-                    {/* Progress Section */}
-                    <Box flex={1}>
-                      {wordCount > 0 && (
-                        <ProgressIndicator 
-                          learnedPoint={list.averageProgress || 0} 
-                          size="sm" 
-                          showLabel={true}
-                          showBadge={false}
-                        />
-                      )}
-                    </Box>
-                    
-                    {/* Actions Footer */}
-                    <Box mt="auto" pt={3} borderTop="1px" borderColor="slate.700">
-                      <Flex 
-                        gap={2} 
-                        direction={{ base: 'column', sm: 'row' }}
-                      >
-                        <Link to={`/learn/${list.id}`} style={{ flex: 1 }}>
-                          <Button 
-                            w="full"
-                            variant="ghost"
-                            colorScheme="green"
-                          leftIcon={<Icon as={FaBook} boxSize={5} />}
-                          _hover={{
-                            transform: 'translateY(-2px)',
-                            shadow: 'md'
-                          }}
-                          transition="all 0.2s"
-                          isDisabled={wordCount === 0}
-                          size="md"
-                        >
-                          Learn
-                        </Button>
-                      </Link>
-                      <Link to={`/quiz/${list.id}`} style={{ flex: 1 }}>
-                        <Button 
-                          w="full"
-                          variant="ghost"
-                          colorScheme="orange"
-                          leftIcon={<Icon as={FaGamepad} />}
-                          _hover={{
-                            transform: 'translateY(-2px)',
-                            shadow: 'md'
-                          }}
-                          transition="all 0.2s"
-                          isDisabled={wordCount === 0}
-                          size="md"
-                        >
-                          Quiz
-                        </Button>
-                      </Link>
-                      <Link to={`/lists/${list.id}`} style={{ flex: 1 }}>
-                        <Button 
-                          w="full"
-                          variant="ghost"
-                          colorScheme="blue"
-                          leftIcon={<Icon as={FaEye} />}
-                          _hover={{
-                            transform: 'translateY(-2px)',
-                            shadow: 'md'
-                          }}
-                          transition="all 0.2s"
-                          size="md"
-                        >
-                          View
-                        </Button>
-                        </Link>
-                      </Flex>
-                    </Box>
-                  </VStack>
-                </Box>
-              </Box>
+            // Compute time ago rough string
+            let timeAgo = 'Just now';
+            if (list.lastReviewedAt) {
+              const days = Math.floor((new Date().getTime() - new Date(list.lastReviewedAt).getTime()) / (1000 * 3600 * 24));
+              if (days > 0) timeAgo = `${days}d ago`;
+              else timeAgo = 'Today';
+            }
+
+            return (
+              <Link
+                key={list.id}
+                to={`/lists/${list.id}`}
+                className="group flex flex-col p-6 bg-white border border-[var(--border)] rounded-xl hover:border-[var(--border-strong)] hover:shadow-sm transition-all"
+              >
+                <div className="flex justify-between items-start mb-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] line-clamp-1">
+                    {list.context || 'General'}
+                  </p>
+                  <FaArrowRight className="text-xs text-[var(--text-muted)] -rotate-45 group-hover:text-[var(--foreground)] transition-colors" />
+                </div>
+                
+                <h3 className="font-serif text-[22px] tracking-tight text-[var(--foreground)] line-clamp-1 mb-3">
+                  {list.name}
+                </h3>
+                
+                <p className="text-[15px] leading-relaxed text-[var(--text-secondary)] line-clamp-2 mb-8 flex-1">
+                  {list.description || 'No description provided.'}
+                </p>
+
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center text-[13px] text-[var(--foreground)]">
+                    <span className="font-medium">{wordCount} words</span>
+                    <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+                      <FaClock className="text-[11px] text-[var(--text-muted)]" /> {timeAgo}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-[13px] text-[var(--foreground)]">
+                    <span className="font-medium">Learned</span>
+                    <span className="font-medium">{progress}%</span>
+                  </div>
+                  {progress > 0 && <div className="h-0.5 w-full bg-[var(--border)] mt-1 rounded-full overflow-hidden">
+                    <div className="h-full bg-[var(--destructive)] rounded-full" style={{ width: `${progress}%` }} />
+                  </div>}
+                </div>
+              </Link>
             );
           })}
-        </SimpleGrid>
-      </VStack>
+          
+          <button 
+            onClick={onOpen}
+            className="flex flex-col p-8 border border-dashed border-[var(--border-strong)] rounded-xl hover:bg-[var(--surface-alt)] transition-colors items-center justify-center text-center gap-4 group min-h-[300px]"
+          >
+            <div className="w-10 h-10 rounded-full border border-[var(--border)] bg-white flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--foreground)] transition-colors">
+              <FaPlus />
+            </div>
+            <div>
+              <h3 className="font-serif text-xl tracking-tight text-[var(--foreground)] mb-2">A new list</h3>
+              <p className="text-[15px] text-[var(--text-secondary)]">Start from a curated template, or build your own from scratch.</p>
+            </div>
+            <span className="text-[13px] font-medium text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors mt-2">Browse templates</span>
+          </button>
+        </div>
+      )}
 
-      <CreateListModal
-        isOpen={isOpen}
-        onClose={onClose}
-        onCreateList={handleCreateList}
-      />
-    </Container>
+      <CreateListModal isOpen={isOpen} onClose={onClose} onCreateList={handleCreateList} />
+    </div>
   );
-}; 
+};

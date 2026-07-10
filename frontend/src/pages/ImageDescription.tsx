@@ -1,54 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Box,
-  Container,
-  Heading,
-  VStack,
-  HStack,
-  Flex,
-  Text,
-  Image,
-  Textarea,
-  Button,
-  Input,
-  FormControl,
-  FormLabel,
-  useToast,
-  Card,
-  CardHeader,
-  CardBody,
-  Divider,
-  Badge,
-  Alert,
-  AlertIcon,
-  useColorModeValue,
-  useColorMode,
-  Select,
-  Wrap,
-  WrapItem,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  useDisclosure,
-  Checkbox,
-  RadioGroup,
-  Radio
-} from '@chakra-ui/react';
-import { FaRandom } from 'react-icons/fa';
+import { useToast } from '../components/ui/Toast';
 import { apiService } from '../services/api';
 import { ImageDescriptionAnalysis, WordList } from '../types';
 import PronunciationButton from '../components/PronunciationButton';
+import { ViewHeader } from '../components/ui/ViewHeader';
+import { Button } from '../components/ui/Button';
 
 type ExerciseState = 'setup' | 'describing' | 'results';
 
 export const ImageDescription: React.FC = () => {
   const [state, setState] = useState<ExerciseState>('setup');
   const [context, setContext] = useState('');
-  const [sessionContext, setSessionContext] = useState(''); // Track the current session context
+  const [sessionContext, setSessionContext] = useState('');
   const [image, setImage] = useState<{ url: string; alt: string; id: string } | null>(null);
   const [instructions, setInstructions] = useState('');
   const [userDescription, setUserDescription] = useState('');
@@ -57,24 +20,15 @@ export const ImageDescription: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [wordLists, setWordLists] = useState<WordList[]>([]);
+  const [generatingContext, setGeneratingContext] = useState(false);
+
+  // Modal states for adding words
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedWords, setSelectedWords] = useState<string[]>([]);
   const [selectedListId, setSelectedListId] = useState('');
   const [createNewList, setCreateNewList] = useState(false);
-  const [imageSource, setImageSource] = useState<'ai' | 'stock'>('ai');
-  const [generatingContext, setGeneratingContext] = useState(false);
-  
-  const toast = useToast();
-  const { isOpen, onOpen, onClose } = useDisclosure();
-  
-  
-  const { colorMode } = useColorMode();
-  const cv = (light, dark) => colorMode === 'light' ? light : dark;
 
-  const cardBg = cv('white', '#1E293B');
-  const borderColor = cv('gray.200', '#334155');
-  const accentBg = cv('#F6FFED', '#1E293B');
-  const feedbackBg = cv('#F6FFED', '#1E293B');
-  const vocabCardBg = cv('white', '#1E293B');
+  const toast = useToast();
 
   useEffect(() => {
     loadWordLists();
@@ -87,73 +41,40 @@ export const ImageDescription: React.FC = () => {
       if (lists.length > 0) {
         setSelectedListId(lists[0].id);
       }
-    } catch (error) {
-      console.error('Failed to load word lists:', error);
+    } catch {
+      // ignore
     }
   };
 
   const handleGenerateRandomContext = async () => {
     setGeneratingContext(true);
     try {
-      const suggestions = await apiService.getContextSuggestions();
-      if (suggestions.suggestions.length > 0) {
-        const randomContext = suggestions.suggestions[0];
-        setContext(randomContext);
-        toast({
-          title: 'Random Context Generated!',
-          description: `Generated context: "${randomContext}"`,
-          status: 'success',
-          duration: 3000,
-          isClosable: true,
-        });
+      const { suggestions } = await apiService.getContextSuggestions();
+      if (suggestions.length > 0) {
+        setContext(suggestions[0]);
       }
-    } catch (error) {
-      console.error('Failed to generate random context:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to generate random context',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+    } catch {
+      toast({ title: 'Error generating context', status: 'error', duration: 3000, isClosable: true });
     } finally {
       setGeneratingContext(false);
     }
   };
 
   const startExercise = async (useSessionContext = false) => {
-    // Use session context if continuing, otherwise use input context
     const exerciseContext = useSessionContext ? sessionContext : (context.trim() || undefined);
-
     setLoading(true);
     try {
-      const data = await apiService.startDescriptionExercise(exerciseContext, imageSource);
+      const data = await apiService.startDescriptionExercise(exerciseContext, 'ai');
       setImage(data.image);
       setInstructions(data.instructions);
       
-      // Set session context if starting new session
       if (!useSessionContext) {
         setSessionContext(data.context);
       }
       
       setState('describing');
-      
-      toast({
-        title: useSessionContext ? 'New Image Generated!' : (exerciseContext ? 'Custom Image Generated!' : 'Random Image Generated!'),
-        description: useSessionContext ? `Continuing with context: ${sessionContext}` : 'Now describe what you see in this image.',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-    } catch (error) {
-      console.error('Failed to start exercise:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to load image. Please try again.',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+    } catch {
+      toast({ title: 'Failed to load image', status: 'error', duration: 3000, isClosable: true });
     } finally {
       setLoading(false);
     }
@@ -161,16 +82,9 @@ export const ImageDescription: React.FC = () => {
 
   const submitDescription = async () => {
     if (!userDescription.trim() || userDescription.trim().length < 10) {
-      toast({
-        title: 'Description Too Short',
-        description: 'Please write at least 10 characters describing the image.',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
+      toast({ title: 'Description too short', status: 'warning', duration: 3000, isClosable: true });
       return;
     }
-
     if (!image) return;
 
     setAnalyzing(true);
@@ -181,54 +95,19 @@ export const ImageDescription: React.FC = () => {
         imageAlt: image.alt,
         userDescription: userDescription.trim()
       });
-      
       setAnalysis(data.analysis);
       setExerciseId(data.exerciseId);
       setState('results');
-      
-      toast({
-        title: 'Analysis Complete!',
-        description: 'Check out your personalized feedback and vocabulary recommendations.',
-        status: 'success',
-        duration: 4000,
-        isClosable: true,
-      });
-    } catch (error) {
-      console.error('Failed to analyze description:', error);
-      toast({
-        title: 'Analysis Failed',
-        description: 'Failed to analyze your description. Please try again.',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+    } catch {
+      toast({ title: 'Analysis failed', status: 'error', duration: 3000, isClosable: true });
     } finally {
       setAnalyzing(false);
     }
   };
 
   const addWordsToList = async () => {
-    if (!analysis || selectedWords.length === 0) {
-      toast({
-        title: 'No Words Selected',
-        description: 'Please select at least one word to add to your list.',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    if (!createNewList && !selectedListId) {
-      toast({
-        title: 'No List Selected',
-        description: 'Please select a word list or choose to create a new one.',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
+    if (!analysis || selectedWords.length === 0) return;
+    if (!createNewList && !selectedListId) return;
 
     try {
       const wordsToAdd = analysis.recommendations
@@ -242,31 +121,14 @@ export const ImageDescription: React.FC = () => {
         createNewList
       });
 
-      toast({
-        title: createNewList ? 'New List Created!' : 'Words Added!',
-        description: data.message,
-        status: 'success',
-        duration: 4000,
-        isClosable: true,
-      });
+      toast({ title: data.message, status: 'success', duration: 4000, isClosable: true });
+      if (data.createdNewList) await loadWordLists();
       
-      // If we created a new list, update our local list
-      if (data.createdNewList) {
-        await loadWordLists();
-      }
-      
-      onClose();
+      setIsModalOpen(false);
       setSelectedWords([]);
       setCreateNewList(false);
-    } catch (error) {
-      console.error('Failed to add words:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to add words to your list. Please try again.',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+    } catch {
+      toast({ title: 'Failed to add words', status: 'error', duration: 3000, isClosable: true });
     }
   };
 
@@ -282,736 +144,313 @@ export const ImageDescription: React.FC = () => {
     setCreateNewList(false);
   };
 
-  const continueSession = () => {
-    setUserDescription('');
-    setAnalysis(null);
-    setExerciseId('');
-    setState('setup'); // Reset to setup state to show loading properly
-    startExercise(true); // Use session context
-  };
-
   return (
-    <Box minH="100vh" bg={cv('gray.50', '#0F172A')}>
-      <Container maxW="container.xl" py={8} px={{ base: 4, md: 8 }}>
-        <VStack spacing={8} align="stretch">
-          <Flex 
-            justify="space-between" 
-            align={{ base: 'flex-start', md: 'center' }}
-            direction={{ base: 'column', md: 'row' }}
-            gap={4}
-          >
-            <Box>
-              <Heading 
-                as="h1" 
-                size="2xl"
-                color="green.500"
-                display="flex"
-                alignItems="center"
-                gap={3}
+    <div className="max-w-4xl mx-auto space-y-10 pb-20 relative">
+      <ViewHeader
+        title="Vision Garden"
+        description="Grow your vocabulary by exploring images. Describe what you see, and discover new words."
+      />
+
+      {state === 'setup' && (
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 md:p-10 shadow-sm space-y-8">
+          <div className="space-y-4">
+            <label className="block font-serif text-2xl text-[var(--foreground)]">
+              What do you want to see?
+            </label>
+            <p className="text-[var(--text-secondary)] text-sm">
+              Choose a context to explore, or let AI generate a random adventure.
+            </p>
+            <div className="flex flex-col md:flex-row gap-3">
+              <input
+                type="text"
+                value={context}
+                onChange={(e) => setContext(e.target.value)}
+                placeholder="e.g., A busy street market, outer space..."
+                className="flex-1 px-4 py-3 bg-[var(--background)] border border-[var(--border)] rounded-xl focus:outline-none focus:border-[var(--accent)] text-lg text-[var(--foreground)] placeholder:text-[var(--text-muted)] transition-colors"
+              />
+              <Button
+                variant="secondary"
+                onClick={handleGenerateRandomContext}
+                disabled={generatingContext}
+                className="md:w-auto w-full justify-center h-[54px]"
               >
-                <Flex align="center" gap={2}>
-                  <Text fontSize="4xl">🌳</Text>
-                  <Text fontSize="3xl">🐦</Text>
-                </Flex>
-                Vision Garden
-              </Heading>
-              <Text mt={2} color="gray.400" fontSize="lg">
-                Grow your vocabulary by exploring images! Describe what you see, and let our wordpecker guide help you discover new words.
-              </Text>
-            </Box>
-          </Flex>
-
-        {/* Setup Phase */}
-        {state === 'setup' && (
-          <Card bg={cardBg} borderColor={borderColor} borderWidth="2px" borderRadius="xl" shadow="lg">
-            <CardHeader bg={accentBg} borderTopRadius="xl">
-              <HStack spacing={2}>
-                <Text fontSize="xl">🌱</Text>
-                <Heading size="md" color={cv('green.600', '#38A169')}>Plant Your Learning Seed</Heading>
-              </HStack>
-              <Text fontSize="sm" color={cv('gray.600', '#94A3B8')} mt={2} fontWeight="medium">
-                Choose a vocabulary context to explore, or let our wordpecker guide you to a random adventure!
-              </Text>
-            </CardHeader>
-            <CardBody>
-              <VStack spacing={4} align="stretch">
-                <FormControl>
-                  <FormLabel color="green.400" fontSize="lg" fontWeight="semibold">
-                    ✍️ Create Custom Context
-                  </FormLabel>
-                  <HStack spacing={3}>
-                    <Input
-                      value={context}
-                      onChange={(e) => setContext(e.target.value)}
-                      placeholder="e.g., Business English vocabulary (or leave empty for random)"
-                      size="lg"
-                      borderColor={context ? "green.400" : borderColor}
-                      borderWidth="2px"
-                      _focus={{
-                        borderColor: "green.400",
-                        boxShadow: "0 0 0 1px var(--chakra-colors-green-400)"
-                      }}
-                    />
-                    <Button
-                      leftIcon={<FaRandom />}
-                      onClick={handleGenerateRandomContext}
-                      colorScheme="purple"
-                      variant="outline"
-                      size="lg"
-                      isLoading={generatingContext}
-                      loadingText="Generating..."
-                      flexShrink={0}
-                      _hover={{
-                        transform: 'translateY(-2px)',
-                        bg: cv('purple.50', 'purple.800'),
-                        borderColor: cv('purple.400', 'purple.300')
-                      }}
-                      transition="all 0.2s"
+                {generatingContext ? 'Generating...' : 'Surprise Me'}
+              </Button>
+            </div>
+            
+            {wordLists.filter(l => l.context).length > 0 && (
+              <div className="pt-4 space-y-2">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  Use existing context
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {wordLists.filter(l => l.context).map((list) => (
+                    <button
+                      key={list.id}
+                      onClick={() => setContext(list.context || '')}
+                      className="px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--surface-alt)] border border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors"
                     >
-                      AI Generate
-                    </Button>
-                  </HStack>
-                  <Text fontSize="xs" color="gray.500" mt={1}>
-                    Leave empty to get a surprise random context!
-                  </Text>
-                </FormControl>
+                      {list.context}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
 
-                <FormControl>
-                  <FormLabel fontWeight="semibold">Image Source</FormLabel>
-                  <RadioGroup 
-                    value={imageSource} 
-                    onChange={(value) => setImageSource(value as 'ai' | 'stock')}
-                    colorScheme="green"
-                  >
-                    <VStack align="start" spacing={3}>
-                      <Radio value="ai" size="lg">
-                        <VStack align="start" spacing={1}>
-                          <Text fontWeight="medium">🤖 AI Generated Images</Text>
-                          <Text fontSize="sm" color="gray.500">
-                            Create unique, custom images using DALL-E AI
-                          </Text>
-                        </VStack>
-                      </Radio>
-                      <Radio value="stock" size="lg">
-                        <VStack align="start" spacing={1}>
-                          <Text fontWeight="medium">📷 Stock Images</Text>
-                          <Text fontSize="sm" color="gray.500">
-                            Use real-world photographs from Pexels
-                          </Text>
-                        </VStack>
-                      </Radio>
-                    </VStack>
-                  </RadioGroup>
-                </FormControl>
+          <div className="pt-4 flex flex-col sm:flex-row justify-end gap-3 border-t border-[var(--border)]">
+            {context.trim() && (
+              <Button
+                variant="secondary"
+                onClick={() => { setContext(''); startExercise(); }}
+                disabled={loading}
+                className="w-full sm:w-auto px-8 py-4 text-lg"
+              >
+                Random Instead
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              onClick={() => startExercise()}
+              disabled={loading}
+              className="w-full sm:w-auto px-8 py-4 text-lg"
+            >
+              {loading ? 'Generating Image...' : context.trim() ? 'Generate Image' : 'Random Adventure'}
+            </Button>
+          </div>
+        </div>
+      )}
 
-                {wordLists.length > 0 && wordLists.filter(list => list.context).length > 0 && (
-                  <>
-                    <Divider />
-                    <Box>
-                      <Text fontSize="lg" fontWeight="semibold" color="blue.400" mb={4}>
-                        📚 Your Existing Contexts
-                      </Text>
-                      <Wrap spacing={3}>
-                        {wordLists
-                          .filter(list => list.context) // Only show lists with contexts
-                          .map((list) => (
-                          <WrapItem key={list.id}>
-                            <Button
-                              size="md"
-                              variant="outline"
-                              onClick={() => setContext(list.context || '')}
-                              colorScheme="blue"
-                              borderWidth="2px"
-                              _hover={{
-                                transform: 'translateY(-2px)',
-                                bg: cv('blue.50', 'blue.800'),
-                                borderColor: cv('blue.400', 'blue.300')
-                              }}
-                              transition="all 0.2s"
-                            >
-                              <Text fontWeight="medium" fontSize="sm">
-                                {list.context}
-                              </Text>
-                            </Button>
-                          </WrapItem>
-                        ))}
-                      </Wrap>
-                    </Box>
-                  </>
-                )}
-
-                <Divider />
-
-                <HStack spacing={4}>
-                  <Button
-                    colorScheme="green"
-                    size="lg"
-                    onClick={() => startExercise()}
-                    isLoading={loading}
-                    loadingText={context.trim() ? "🌱 Growing your image..." : "🎲 Finding random adventure..."}
-                    flex={1}
-                    borderRadius="lg"
-                    leftIcon={context.trim() ? <Text>🌿</Text> : <Text>🎲</Text>}
-                    _hover={{
-                      transform: 'translateY(-2px)',
-                      bg: 'green.600'
-                    }}
-                    transition="all 0.2s"
-                  >
-                    {context.trim() ? "Grow My Garden" : "Random Adventure"}
+      {state === 'describing' && image && (
+        <div className="space-y-6">
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-sm">
+            <div className="p-4 border-b border-[var(--border)] bg-[var(--surface-alt)] flex items-center gap-3">
+              <span className="bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-bold px-2 py-1 rounded-md uppercase tracking-wider">
+                {sessionContext}
+              </span>
+              <p className="text-sm text-[var(--text-secondary)] italic">
+                {instructions}
+              </p>
+            </div>
+            <div className="p-4 bg-[var(--background)]">
+              <img
+                src={image.url}
+                alt={image.alt}
+                className="w-full max-h-[500px] object-contain rounded-xl"
+              />
+            </div>
+            <div className="p-6 border-t border-[var(--border)] space-y-4">
+              <label className="block font-serif text-xl text-[var(--foreground)]">
+                Describe this image
+              </label>
+              <textarea
+                value={userDescription}
+                onChange={(e) => setUserDescription(e.target.value)}
+                placeholder="Describe everything you see: objects, people, colors, emotions..."
+                className="w-full min-h-[150px] p-4 bg-[var(--background)] border border-[var(--border)] rounded-xl focus:outline-none focus:border-[var(--accent)] text-[var(--foreground)] placeholder:text-[var(--text-muted)] resize-y"
+              />
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-[var(--text-muted)]">
+                  {userDescription.length} characters (min 10)
+                </span>
+                <div className="flex gap-3">
+                  <Button variant="secondary" onClick={resetExercise}>
+                    Start Over
                   </Button>
-                  {context.trim() && (
-                    <Button
-                      variant="outline"
-                      colorScheme="green"
-                      size="lg"
-                      onClick={() => {
-                        setContext('');
-                        startExercise();
-                      }}
-                      isLoading={loading}
-                      loadingText="🎲 Finding random adventure..."
-                      borderRadius="lg"
-                      leftIcon={<Text>🎲</Text>}
-                      _hover={{
-                        transform: 'translateY(-2px)',
-                        bg: 'green.50',
-                        borderColor: 'green.500'
-                      }}
-                      transition="all 0.2s"
-                    >
-                      Random Instead
-                    </Button>
-                  )}
-                </HStack>
-              </VStack>
-            </CardBody>
-          </Card>
-        )}
-
-        {/* Describing Phase */}
-        {state === 'describing' && image && (
-          <VStack spacing={6} align="stretch">
-            <Card bg={cardBg} borderColor={borderColor} borderWidth="2px" borderRadius="xl" shadow="lg">
-              <CardHeader bg={accentBg} borderTopRadius="xl">
-                <VStack align="start" spacing={2}>
-                  <HStack spacing={2}>
-                    <Text fontSize="xl">🔍</Text>
-                    <Heading size="md" color="green.700">Explore Your Visual Garden</Heading>
-                  </HStack>
-                  <HStack spacing={2}>
-                    <Text fontSize="sm" color="green.600" fontWeight="medium">
-                      Growing in:
-                    </Text>
-                    <Badge colorScheme="green" variant="solid" borderRadius="full" px={3}>
-                      🌿 {sessionContext}
-                    </Badge>
-                  </HStack>
-                  <Text fontSize="sm" color="green.600" fontStyle="italic">
-                    {instructions}
-                  </Text>
-                </VStack>
-              </CardHeader>
-              <CardBody>
-                <VStack spacing={6}>
-                  <Box borderRadius="xl" overflow="hidden" border="3px solid" borderColor="green.200" shadow="md">
-                    <Image
-                      src={image.url}
-                      alt={image.alt}
-                      objectFit="contain"
-                      w="100%"
-                      maxW="100%"
-                    />
-                  </Box>
-
-                  <FormControl>
-                    <FormLabel color="green.700" fontWeight="semibold" fontSize="md">
-                      🌱 Plant Your Words Here
-                    </FormLabel>
-                    <Textarea
-                      value={userDescription}
-                      onChange={(e) => setUserDescription(e.target.value)}
-                      placeholder="Describe everything you see: objects, people, colors, emotions, atmosphere..."
-                      minH="150px"
-                      size="lg"
-                      borderColor="green.200"
-                      borderWidth="2px"
-                      borderRadius="lg"
-                      _focus={{
-                        borderColor: "green.400",
-                        boxShadow: "0 0 0 1px var(--chakra-colors-green-400)"
-                      }}
-                      bg={cv('gray.50', '#1E293B')}
-                      _placeholder={{ color: cv('gray.500', '#94A3B8') }}
-                    />
-                    <Text fontSize="sm" color={cv('gray.600', '#94A3B8')} mt={2} fontWeight="medium">
-                      🌿 {userDescription.length} words planted (minimum 10 characters to grow)
-                    </Text>
-                  </FormControl>
-
-                  <HStack spacing={4} justify="center">
-                    <Button
-                      colorScheme="green"
-                      size="lg"
-                      onClick={submitDescription}
-                      isLoading={analyzing}
-                      loadingText="🔍 Our wordpecker is analyzing..."
-                      isDisabled={userDescription.trim().length < 10}
-                      borderRadius="lg"
-                      leftIcon={<Text>🐦</Text>}
-                      px={8}
-                      _hover={{
-                        transform: 'translateY(-2px)',
-                        bg: cv('green.600', 'green.500')
-                      }}
-                      transition="all 0.2s"
-                    >
-                      Get Wordpecker's Analysis
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      colorScheme="green"
-                      onClick={resetExercise}
-                      borderRadius="lg"
-                      leftIcon={<Text>🔄</Text>}
-                      _hover={{
-                        transform: 'translateY(-2px)',
-                        bg: cv('green.50', 'green.800'),
-                        borderColor: cv('green.500', 'green.400')
-                      }}
-                      transition="all 0.2s"
-                    >
-                      Start Over
-                    </Button>
-                  </HStack>
-                </VStack>
-              </CardBody>
-            </Card>
-          </VStack>
-        )}
-
-        {/* Results Phase */}
-        {state === 'results' && analysis && image && (
-          <VStack spacing={8} align="stretch">
-            {/* Show the image again for reference */}
-            <Card bg={cardBg} borderColor={borderColor} borderWidth="2px" borderRadius="xl" shadow="md">
-              <CardHeader bg={accentBg} borderTopRadius="xl">
-                <VStack align="start" spacing={2}>
-                  <HStack spacing={2}>
-                    <Text fontSize="xl">📸</Text>
-                    <Heading size="md" color="green.700">Your Visual Garden</Heading>
-                  </HStack>
-                  <HStack spacing={2}>
-                    <Text fontSize="sm" color="green.600" fontWeight="medium">
-                      Grown in:
-                    </Text>
-                    <Badge colorScheme="green" variant="solid" borderRadius="full" px={3}>
-                      🌿 {sessionContext}
-                    </Badge>
-                  </HStack>
-                </VStack>
-              </CardHeader>
-              <CardBody>
-                <Box borderRadius="xl" overflow="hidden" border="3px solid" borderColor="green.200" shadow="md">
-                  <Image
-                    src={image.url}
-                    alt={image.alt}
-                    objectFit="contain"
-                    w="100%"
-                    maxW="100%"
-                    mx="auto"
-                  />
-                </Box>
-              </CardBody>
-            </Card>
-
-            <Card bg={cardBg} borderColor={borderColor} borderWidth="2px" borderRadius="xl" shadow="lg">
-              <CardHeader bg={feedbackBg} borderTopRadius="xl">
-                <HStack spacing={2}>
-                  <Text fontSize="xl">🐦</Text>
-                  <Heading size="md" color="emerald.700">Wordpecker's Garden Report</Heading>
-                </HStack>
-              </CardHeader>
-              <CardBody>
-                <VStack spacing={6} align="stretch">
-
-                  {/* Feedback */}
-                  <Box>
-                    <HStack spacing={2} mb={3}>
-                      <Text fontSize="xl">💭</Text>
-                      <Heading size="sm" color={cv('green.600', '#38A169')}>Wordpecker's Thoughts</Heading>
-                    </HStack>
-                    <Box p={5} bg={cv('gray.50', '#1E293B')} borderRadius="xl" border="1px solid" borderColor={borderColor} shadow="sm">
-                      <Text fontSize="md" lineHeight="tall" color={cv('gray.700', '#F8FAFC')} fontWeight="medium">
-                        {analysis.feedback}
-                      </Text>
-                    </Box>
-                  </Box>
-
-                  {/* Strengths */}
-                  {analysis.user_strengths.length > 0 && (
-                    <Box>
-                      <HStack spacing={2} mb={3}>
-                        <Text fontSize="xl">🌟</Text>
-                        <Heading size="sm" color={cv('green.600', '#38A169')}>Seeds Well Planted</Heading>
-                      </HStack>
-                      <Wrap spacing={3}>
-                        {analysis.user_strengths.map((strength, index) => (
-                          <WrapItem key={index}>
-                            <Badge 
-                              colorScheme="green" 
-                              variant="solid" 
-                              px={3} 
-                              py={1} 
-                              borderRadius="full"
-                              fontSize="sm"
-                            >
-                              ✨ {strength}
-                            </Badge>
-                          </WrapItem>
-                        ))}
-                      </Wrap>
-                    </Box>
-                  )}
-
-                  {/* Missed Concepts */}
-                  {analysis.missed_concepts.length > 0 && (
-                    <Box>
-                      <HStack spacing={2} mb={3}>
-                        <Text fontSize="xl">🔍</Text>
-                        <Heading size="sm" color={cv('orange.600', '#FB923C')}>Areas to Explore</Heading>
-                      </HStack>
-                      <Box p={4} bg={cv('orange.50', '#1E293B')} borderRadius="lg" border="1px solid" borderColor={cv('orange.200', '#FB923C')}>
-                        <VStack align="start" spacing={2}>
-                          {analysis.missed_concepts.map((concept, index) => (
-                            <HStack key={index} align="start" spacing={2}>
-                              <Text fontSize="sm" color={cv('orange.600', '#FB923C')}>•</Text>
-                              <Text fontSize="sm" color={cv('orange.700', '#FDBA74')} lineHeight="1.5">
-                                {concept}
-                              </Text>
-                            </HStack>
-                          ))}
-                        </VStack>
-                      </Box>
-                      <Text fontSize="xs" color={cv('gray.500', '#94A3B8')} mt={2} fontStyle="italic">
-                        💡 These details could make your descriptions even richer!
-                      </Text>
-                    </Box>
-                  )}
-
-                  {/* Vocabulary Recommendations */}
-                  <Box>
-                    <HStack spacing={2} mb={4}>
-                      <Text fontSize="xl">🌱</Text>
-                      <Heading size="sm" color={cv('green.600', '#38A169')}>New Words to Grow</Heading>
-                    </HStack>
-                    <VStack spacing={4} align="stretch">
-                      {analysis.recommendations.map((rec, index) => (
-                        <Box 
-                          key={index} 
-                          p={5} 
-                          bg={vocabCardBg}
-                          borderWidth="2px" 
-                          borderRadius="xl" 
-                          borderColor="green.200"
-                          shadow="md"
-                          _hover={{ shadow: "lg", transform: "translateY(-2px)" }}
-                          transition="all 0.2s"
-                        >
-                          <VStack align="start" spacing={3}>
-                            <HStack justify="space-between" w="100%">
-                              <HStack spacing={3}>
-                                <Text fontSize="lg">🌿</Text>
-                                <Text fontWeight="bold" fontSize="xl" color={cv('green.600', '#38A169')}>
-                                  {rec.word}
-                                </Text>
-                                <PronunciationButton
-                                  text={rec.word}
-                                  type="word"
-                                  language="en"
-                                  size="sm"
-                                  colorScheme="green"
-                                  tooltipText="Listen to word pronunciation"
-                                />
-                                {rec.difficulty_level && (
-                                  <Badge
-                                    colorScheme={
-                                      rec.difficulty_level === 'basic' ? 'green' :
-                                      rec.difficulty_level === 'intermediate' ? 'orange' : 'red'
-                                    }
-                                    variant="solid"
-                                    borderRadius="full"
-                                    px={3}
-                                    py={1}
-                                  >
-                                    {rec.difficulty_level === 'basic' ? '🌱 Basic' :
-                                     rec.difficulty_level === 'intermediate' ? '🌳 Intermediate' : '🦅 Advanced'}
-                                  </Badge>
-                                )}
-                              </HStack>
-                            </HStack>
-                            <Box bg={cv('gray.50', '#1E293B')} p={3} borderRadius="lg" border="1px solid" borderColor={borderColor}>
-                              <Text fontSize="md" color={cv('gray.700', '#F8FAFC')} fontWeight="medium" lineHeight="tall">
-                                {rec.meaning}
-                              </Text>
-                            </Box>
-                            <Box bg={cv('blue.50', '#1E293B')} p={3} borderRadius="lg" border="1px solid" borderColor={borderColor}>
-                              <HStack justify="space-between" align="start">
-                                <Text fontSize="sm" color={cv('gray.600', '#94A3B8')} fontWeight="medium" flex="1">
-                                  💡 Example: <Text as="span" fontStyle="italic">{rec.example}</Text>
-                                </Text>
-                                <PronunciationButton
-                                  text={rec.example}
-                                  type="sentence"
-                                  language="en"
-                                  size="sm"
-                                  colorScheme="blue"
-                                  tooltipText="Listen to example sentence"
-                                />
-                              </HStack>
-                            </Box>
-                          </VStack>
-                        </Box>
-                      ))}
-                    </VStack>
-                  </Box>
-
-                  {/* Action Buttons */}
-                  <VStack spacing={5} pt={4}>
-                    <Box textAlign="center" w="full">
-                      <Button
-                        colorScheme="orange"
-                        size="xl"
-                        onClick={onOpen}
-                        isDisabled={analysis.recommendations.length === 0}
-                        borderRadius="xl"
-                        px={12}
-                        py={6}
-                        fontSize="lg"
-                        fontWeight="bold"
-                        leftIcon={<Text fontSize="2xl">🌱</Text>}
-                        shadow="lg"
-                        _hover={{ 
-                          shadow: "xl", 
-                          transform: "translateY(-3px)",
-                          bg: cv("orange.600", "orange.500")
-                        }}
-                        _active={{
-                          transform: "translateY(-1px)"
-                        }}
-                        transition="all 0.3s"
-                        w={{ base: "full", md: "auto" }}
-                        minW="280px"
-                      >
-                        🌿 Plant Words in My Garden 🌿
-                      </Button>
-                    </Box>
-                    
-                    <Divider borderColor="green.200" />
-                    
-                    <HStack spacing={4} justify="center">
-                      <Button
-                        colorScheme="green"
-                        onClick={() => continueSession()}
-                        isLoading={loading}
-                        loadingText="🌱 Growing new garden..."
-                        borderRadius="lg"
-                        leftIcon={<Text>🔄</Text>}
-                        size="md"
-                        _hover={{
-                          transform: 'translateY(-2px)',
-                          bg: cv('green.600', 'green.500')
-                        }}
-                        transition="all 0.2s"
-                      >
-                        New Garden (Same Context)
-                      </Button>
-                      <Button
-                        variant="outline"
-                        colorScheme="green"
-                        onClick={resetExercise}
-                        borderRadius="lg"
-                        leftIcon={<Text>🆕</Text>}
-                        size="md"
-                        _hover={{
-                          transform: 'translateY(-2px)',
-                          bg: cv('green.50', 'green.800'),
-                          borderColor: cv('green.500', 'green.400')
-                        }}
-                        transition="all 0.2s"
-                      >
-                        New Context
-                      </Button>
-                    </HStack>
-                  </VStack>
-                </VStack>
-              </CardBody>
-            </Card>
-          </VStack>
-        )}
-      </VStack>
-
-      {/* Add Words Modal */}
-      <Modal isOpen={isOpen} onClose={onClose} size="lg">
-        <ModalOverlay />
-        <ModalContent borderRadius="xl" bg={cv('white', 'gray.800')}>
-          <ModalHeader bg={cv('green.50', 'green.900')} borderTopRadius="xl">
-            <HStack spacing={3}>
-              <Text fontSize="2xl">🌱</Text>
-              <Text color={cv('green.700', 'green.200')} fontWeight="bold" fontSize="xl">
-                Plant Words in Your Garden
-              </Text>
-            </HStack>
-          </ModalHeader>
-          <ModalCloseButton />
-          <ModalBody py={6}>
-            <VStack spacing={6} align="stretch">
-              {/* List Selection */}
-              <Box>
-                <FormControl display="flex" alignItems="center" mb={4}>
-                  <Checkbox
-                    isChecked={createNewList}
-                    onChange={(e) => setCreateNewList(e.target.checked)}
-                    colorScheme="green"
-                    size="lg"
+                  <Button
+                    variant="primary"
+                    onClick={submitDescription}
+                    disabled={userDescription.trim().length < 10 || analyzing}
                   >
-                    <Text fontSize="md" fontWeight="medium">
-                      Create new list for this context
-                    </Text>
-                  </Checkbox>
-                </FormControl>
+                    {analyzing ? 'Analyzing...' : 'Submit'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {state === 'results' && analysis && image && (
+        <div className="space-y-6">
+          <div className="flex gap-4 p-4 bg-[var(--surface-alt)] border border-[var(--border)] rounded-2xl items-start">
+            <img src={image.url} alt={image.alt} className="w-32 h-32 object-cover rounded-xl shadow-sm" />
+            <div className="space-y-1 py-1">
+              <span className="bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-bold px-2 py-0.5 rounded-md uppercase tracking-wider inline-block">
+                {sessionContext}
+              </span>
+              <p className="text-[var(--foreground)] text-sm line-clamp-4">{userDescription}</p>
+            </div>
+          </div>
+
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 md:p-8 shadow-sm space-y-8">
+            <div>
+              <h3 className="font-serif text-xl text-[var(--foreground)] mb-3">Feedback</h3>
+              <p className="text-[var(--text-secondary)] text-sm leading-relaxed p-4 bg-[var(--surface-alt)] rounded-xl border border-[var(--border)]">
+                {analysis.feedback}
+              </p>
+            </div>
+
+            {(analysis.user_strengths.length > 0 || analysis.missed_concepts.length > 0) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {analysis.user_strengths.length > 0 && (
+                  <div>
+                    <h3 className="font-serif text-lg text-[var(--foreground)] mb-3 text-green-700">Strengths</h3>
+                    <ul className="space-y-2">
+                      {analysis.user_strengths.map((s, i) => (
+                        <li key={i} className="text-sm text-[var(--text-secondary)] flex gap-2">
+                          <span className="text-green-500">✓</span> {s}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {analysis.missed_concepts.length > 0 && (
+                  <div>
+                    <h3 className="font-serif text-lg text-[var(--foreground)] mb-3 text-orange-700">Missed Details</h3>
+                    <ul className="space-y-2">
+                      {analysis.missed_concepts.map((c, i) => (
+                        <li key={i} className="text-sm text-[var(--text-secondary)] flex gap-2">
+                          <span className="text-orange-500">!</span> {c}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <h3 className="font-serif text-xl text-[var(--foreground)] mb-4">Vocabulary Recommendations</h3>
+              <div className="space-y-4">
+                {analysis.recommendations.map((rec, i) => (
+                  <div key={i} className="p-5 border border-[var(--border)] rounded-xl bg-[var(--background)] hover:border-[var(--border-strong)] transition-colors">
+                    <div className="flex items-center gap-3 mb-2">
+                      <h4 className="font-serif text-xl text-[var(--foreground)]">{rec.word}</h4>
+                      <PronunciationButton
+                        text={rec.word}
+                        type="word"
+                        language="en"
+                        size="sm"
+                        colorScheme="green"
+                      />
+                      {rec.difficulty_level && (
+                        <span className="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--text-secondary)]">
+                          {rec.difficulty_level}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-[var(--text-secondary)] mb-3">{rec.meaning}</p>
+                    <div className="flex items-start gap-2 p-3 bg-[var(--surface-alt)] rounded-lg text-sm text-[var(--text-secondary)]">
+                      <span className="font-medium">Example:</span>
+                      <span className="italic flex-1">{rec.example}</span>
+                      <PronunciationButton
+                        text={rec.example}
+                        type="sentence"
+                        language="en"
+                        size="sm"
+                        colorScheme="blue"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-t border-[var(--border)] pt-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+              <div className="flex gap-3 w-full sm:w-auto">
+                <Button variant="secondary" onClick={resetExercise} className="flex-1 sm:flex-none justify-center">
+                  New Context
+                </Button>
+                <Button variant="secondary" onClick={() => { setState('setup'); startExercise(true); }} disabled={loading} className="flex-1 sm:flex-none justify-center">
+                  Same Context
+                </Button>
+              </div>
+              <Button
+                variant="primary"
+                onClick={() => setIsModalOpen(true)}
+                disabled={analysis.recommendations.length === 0}
+                className="w-full sm:w-auto justify-center px-8"
+              >
+                Save Words
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Save Words Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--foreground)]/20 backdrop-blur-sm">
+          <div className="bg-[var(--surface)] text-[var(--foreground)] rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-[var(--border)]">
+            <div className="p-6 border-b border-[var(--border)]">
+              <h3 className="font-serif text-2xl">Save Words</h3>
+            </div>
+            
+            <div className="p-6 space-y-6 max-h-[60vh] overflow-y-auto">
+              <div className="space-y-4">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createNewList}
+                    onChange={(e) => setCreateNewList(e.target.checked)}
+                    className="w-4 h-4 rounded border-[var(--border)] text-[var(--accent)] focus:ring-[var(--accent)]"
+                  />
+                  <span className="text-sm text-[var(--foreground)] font-medium">Create new list for "{sessionContext}"</span>
+                </label>
                 
-                {createNewList ? (
-                  <Alert status="info" borderRadius="lg">
-                    <AlertIcon />
-                    <Text fontSize="sm">
-                      New list: "{sessionContext}"
-                    </Text>
-                  </Alert>
-                ) : (
-                  <FormControl>
-                    <FormLabel fontWeight="medium" color={cv('gray.700', 'gray.200')}>
-                      Add to existing list
-                    </FormLabel>
-                    <Select
+                {!createNewList && (
+                  <div className="space-y-2">
+                    <label className="block text-sm text-[var(--text-secondary)]">Or add to existing list</label>
+                    <select
                       value={selectedListId}
                       onChange={(e) => setSelectedListId(e.target.value)}
-                      size="lg"
-                      bg={cv('white', 'gray.700')}
+                      className="w-full px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-md focus:outline-none focus:border-[var(--accent)] text-sm text-[var(--foreground)]"
                     >
                       {wordLists.map((list) => (
-                        <option key={list.id} value={list.id}>
-                          {list.name}
-                        </option>
+                        <option key={list.id} value={list.id}>{list.name}</option>
                       ))}
-                    </Select>
-                  </FormControl>
+                    </select>
+                  </div>
                 )}
-              </Box>
+              </div>
+              
+              <div className="space-y-3 pt-2">
+                <p className="text-sm font-medium text-[var(--foreground)]">Select words to save</p>
+                {analysis?.recommendations.map((rec) => (
+                  <label
+                    key={rec.word}
+                    className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${
+                      selectedWords.includes(rec.word) ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedWords.includes(rec.word)}
+                      onChange={(e) => {
+                        if (e.target.checked) setSelectedWords([...selectedWords, rec.word]);
+                        else setSelectedWords(selectedWords.filter(w => w !== rec.word));
+                      }}
+                      className="mt-1 w-4 h-4 rounded border-[var(--border)] text-[var(--accent)] focus:ring-[var(--accent)]"
+                    />
+                    <div>
+                      <span className="block font-serif text-lg text-[var(--foreground)] mb-1">{rec.word}</span>
+                      <span className="block text-xs text-[var(--text-secondary)]">{rec.meaning}</span>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
 
-              {/* Word Selection */}
-              {analysis && (
-                <Box>
-                  <Text fontSize="md" fontWeight="semibold" mb={4} color={cv('gray.700', 'gray.200')}>
-                    Select words to add ({selectedWords.length} selected)
-                  </Text>
-                  <VStack align="stretch" spacing={3} maxH="400px" overflowY="auto">
-                    {analysis.recommendations.map((rec) => (
-                      <Box
-                        key={rec.word}
-                        p={4}
-                        bg={selectedWords.includes(rec.word) 
-                          ? cv('green.50', 'green.900') 
-                          : cv('gray.50', 'gray.700')}
-                        borderWidth="2px"
-                        borderColor={selectedWords.includes(rec.word) 
-                          ? cv('green.300', 'green.600') 
-                          : cv('gray.200', 'gray.600')}
-                        borderRadius="lg"
-                        cursor="pointer"
-                        onClick={() => {
-                          if (selectedWords.includes(rec.word)) {
-                            setSelectedWords(selectedWords.filter(w => w !== rec.word));
-                          } else {
-                            setSelectedWords([...selectedWords, rec.word]);
-                          }
-                        }}
-                        transition="all 0.2s"
-                        _hover={{
-                          borderColor: cv('green.400', 'green.500'),
-                          shadow: "sm"
-                        }}
-                      >
-                        <HStack spacing={4} align="start">
-                          <Checkbox 
-                            isChecked={selectedWords.includes(rec.word)}
-                            colorScheme="green"
-                            size="lg"
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedWords([...selectedWords, rec.word]);
-                              } else {
-                                setSelectedWords(selectedWords.filter(w => w !== rec.word));
-                              }
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                          />
-                          <VStack align="start" spacing={1} flex={1}>
-                            <HStack spacing={2} align="center">
-                              <Text fontWeight="bold" fontSize="lg" color={cv('green.700', 'green.300')}>
-                                {rec.word}
-                              </Text>
-                              <PronunciationButton
-                                text={rec.word}
-                                type="word"
-                                language="en"
-                                size="sm"
-                                colorScheme="green"
-                                variant="ghost"
-                                tooltipText="Listen to word pronunciation"
-                              />
-                            </HStack>
-                            <Text color={cv('gray.600', 'gray.400')} fontSize="sm" lineHeight="1.4">
-                              {rec.meaning}
-                            </Text>
-                          </VStack>
-                        </HStack>
-                      </Box>
-                    ))}
-                  </VStack>
-                </Box>
-              )}
-            </VStack>
-          </ModalBody>
-          <ModalFooter bg={cv('gray.50', 'gray.700')} borderBottomRadius="xl">
-            <HStack spacing={3}>
-              <Button 
-                variant="outline" 
-                colorScheme="gray" 
-                onClick={onClose} 
-                size="lg"
-              >
-                Cancel
+            <div className="p-4 border-t border-[var(--border)] bg-[var(--surface-alt)] flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setIsModalOpen(false)}>Cancel</Button>
+              <Button variant="primary" onClick={addWordsToList} disabled={selectedWords.length === 0}>
+                Save {selectedWords.length} Word{selectedWords.length !== 1 ? 's' : ''}
               </Button>
-              <Button 
-                colorScheme="green" 
-                onClick={addWordsToList} 
-                leftIcon={<Text>🌱</Text>}
-                size="lg"
-                fontWeight="bold"
-                _hover={{
-                  transform: "translateY(-1px)"
-                }}
-                transition="all 0.2s"
-                isDisabled={selectedWords.length === 0}
-              >
-                Plant {selectedWords.length} Word{selectedWords.length !== 1 ? 's' : ''}
-              </Button>
-            </HStack>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-      </Container>
-    </Box>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };

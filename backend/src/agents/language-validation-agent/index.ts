@@ -11,7 +11,7 @@ export const languageValidationAgent = new Agent({
   name: 'Language Validation Agent',
   instructions: promptContent,
   // // outputType: LanguageValidationResult, // Disabled for Groq compatibility
-  model: 'llama-3.3-70b-versatile',
+  model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.2,
     maxTokens: 500

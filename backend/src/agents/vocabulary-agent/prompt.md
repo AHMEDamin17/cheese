@@ -43,5 +43,5 @@ Generate diverse vocabulary words that would be valuable for learners to know wh
 ## Response Format
 You MUST respond with a valid JSON object. Do not include any conversational text or markdown formatting outside the JSON object. Use the following schema:
 ```json
-{"words": [{"value": "string", "meaning": "string", "exampleSentence": "string"}]}
+{"words": [{"word": "string", "meaning": "string", "example": "string", "difficulty_level": "basic|intermediate|advanced", "context": "string"}]}
 ```

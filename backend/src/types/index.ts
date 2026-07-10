@@ -25,33 +25,33 @@ export interface Word {
 }
 
 export interface Exercise {
-  word_id: string;
+  wordId: string | null;
+  word: string;
   type: 'multiple_choice' | 'fill_blank' | 'matching' | 'true_false' | 'sentence_completion';
   question: string;
   options: string[] | null;
-  labeled_options: Array<{label: string; text: string}> | null;
-  correct_answer: string;
-  correct_label: string | null;
+  optionLabels: string[] | null;
+  correctAnswer: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  hint: string | null;
+  feedback: string | null;
   // For matching questions
   pairs: Array<{word: string; definition: string}> | null;
-  // For fill-in-the-blank questions
-  sentence: string | null;
-  blank_position: number | null;
 }
 
 export interface Question {
-  word_id: string;
+  wordId: string | null;
+  word: string;
   type: 'multiple_choice' | 'fill_blank' | 'matching' | 'true_false' | 'sentence_completion';
   question: string;
   options: string[] | null;
-  labeled_options: Array<{label: string; text: string}> | null;
-  correct_answer: string;
-  correct_label: string | null;
+  optionLabels: string[] | null;
+  correctAnswer: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  hint: string | null;
+  feedback: string | null;
   // For matching questions
   pairs: Array<{word: string; definition: string}> | null;
-  // For fill-in-the-blank questions
-  sentence: string | null;
-  blank_position: number | null;
 }
 
 export interface ExerciseResponse {

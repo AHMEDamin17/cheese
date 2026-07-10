@@ -2,6 +2,7 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IWordList extends Document {
   _id: mongoose.Types.ObjectId;
+  userId: string;
   name: string;
   description?: string;
   context?: string;
@@ -10,6 +11,12 @@ export interface IWordList extends Document {
 }
 
 const WordListSchema = new Schema<IWordList>({
+  userId: {
+    type: String,
+    required: true,
+    trim: true,
+    index: true
+  },
   name: {
     type: String,
     required: true,

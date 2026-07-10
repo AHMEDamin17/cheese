@@ -12,12 +12,56 @@ import { ExamplesResultType, SentenceExampleType } from '../../agents/examples-a
 import { SimilarWordsResultType } from '../../agents/similar-words-agent/schemas';
 import { ReadingResultType } from '../../agents/reading-agent/schemas';
 export class WordAgentService {
+  private tryParseTruncatedJSON(jsonStr: string): any {
+    let tempStr = jsonStr.trim();
+    let lastBraceIdx = tempStr.lastIndexOf('}');
+    while (lastBraceIdx !== -1) {
+      const candidate = tempStr.substring(0, lastBraceIdx + 1);
+      try {
+        return JSON.parse(candidate + ']}');
+      } catch (e) {}
+      try {
+        return JSON.parse(candidate + ']');
+      } catch (e) {}
+      try {
+        return JSON.parse(candidate);
+      } catch (e) {}
+      tempStr = tempStr.substring(0, lastBraceIdx);
+      lastBraceIdx = tempStr.lastIndexOf('}');
+    }
+    throw new Error('JSON is not repairable');
+  }
+
   private parseOutput<T>(output: any): T {
     if (typeof output === 'string') {
       try {
-        const cleaned = output.replace(/```json/g, '').replace(/```/g, '').trim();
-        return JSON.parse(cleaned) as T;
+        let jsonStr = output.trim();
+        const firstBrace = jsonStr.indexOf('{');
+        const lastBrace = jsonStr.lastIndexOf('}');
+        const firstBracket = jsonStr.indexOf('[');
+        const lastBracket = jsonStr.lastIndexOf(']');
+        
+        let targetJson = '';
+        if (firstBrace !== -1 && lastBrace !== -1) {
+          if (firstBracket !== -1 && lastBracket !== -1 && firstBracket < firstBrace && lastBracket > lastBrace) {
+            targetJson = jsonStr.substring(firstBracket, lastBracket + 1);
+          } else {
+            targetJson = jsonStr.substring(firstBrace, lastBrace + 1);
+          }
+        } else if (firstBracket !== -1 && lastBracket !== -1) {
+          targetJson = jsonStr.substring(firstBracket, lastBracket + 1);
+        } else {
+          targetJson = jsonStr.replace(/```json/g, '').replace(/```/g, '').trim();
+        }
+
+        try {
+          return JSON.parse(targetJson) as T;
+        } catch (jsonError) {
+          console.warn('JSON parsing failed. Attempting to repair truncated JSON...');
+          return this.tryParseTruncatedJSON(targetJson) as T;
+        }
       } catch (e) {
+        console.error('JSON Extraction and repair failed. Raw output was:', output);
         throw new Error('Failed to parse agent response');
       }
     }
@@ -46,14 +90,64 @@ export class WordAgentService {
 
   async generateSimilarWords(word: string, meaning: string, context: string, baseLanguage: string, targetLanguage: string): Promise<SimilarWordsResultType> {
     const prompt = `Find similar words and synonyms for the word "${word}" with meaning "${meaning}" in the context of "${context}". Find words in ${targetLanguage} with definitions in ${baseLanguage}.\n\nYou MUST respond with a valid JSON object matching the SimilarWordsResult schema.`;
-    const similarWords = await run(similarWordsAgent, prompt);
-    return this.parseOutput<SimilarWordsResultType>(similarWords.finalOutput);
+    
+    try {
+      const similarWords = await run(similarWordsAgent, prompt);
+      const result = this.parseOutput<SimilarWordsResultType>(similarWords.finalOutput);
+      
+      // Ensure required arrays exist
+      if (!result) {
+        return { synonyms: [], interchangeable_words: [] };
+      }
+      if (!result.synonyms) result.synonyms = [];
+      if (!result.interchangeable_words) result.interchangeable_words = [];
+      
+      return result;
+    } catch (error) {
+      console.error('Similar words generation failed (e.g. rate limit). Falling back.', error);
+      
+      return {
+        synonyms: [],
+        interchangeable_words: []
+      };
+    }
   }
 
   async generateLightReading(words: Array<{value: string, meaning: string}>, context: string, baseLanguage: string, targetLanguage: string): Promise<ReadingResultType> {
     const prompt = `Create an intermediate-level reading passage in ${targetLanguage} that incorporates these vocabulary words: ${words.map(w => `${w.value} (${w.meaning})`).join(', ')}. Context: "${context}". The passage should be suitable for ${baseLanguage} speakers learning ${targetLanguage}.\n\nYou MUST respond with a valid JSON object matching the ReadingResult schema.`;
-    const reading = await run(readingAgent, prompt);
-    return this.parseOutput<ReadingResultType>(reading.finalOutput);
+    
+    try {
+      const reading = await run(readingAgent, prompt);
+      const result = this.parseOutput<ReadingResultType>(reading.finalOutput);
+      
+      // Ensure result has required arrays
+      if (!result.highlighted_words) {
+        result.highlighted_words = [];
+      }
+      if (!result.text) {
+        result.text = '';
+      }
+      
+      return result;
+    } catch (error) {
+      console.error('Light reading generation failed (e.g. rate limit). Falling back to static reading.', error);
+      
+      const vocabularyWords = words.map(w => w.value).join(', ');
+      
+      // Fallback object matching ReadingResultType
+      return {
+        title: `Learning about ${context}`,
+        text: `This is a practice reading passage about ${context}. In this passage, you can practice the following words: ${vocabularyWords}. By studying these words, you can improve your understanding of ${context} in ${targetLanguage}. Keep practicing every day to expand your vocabulary!`,
+        highlighted_words: words.map((w, index) => ({
+          word: w.value,
+          definition: w.meaning,
+          position: index
+        })),
+        word_count: 50,
+        difficulty_level: 'intermediate',
+        theme: context
+      };
+    }
   }
 }
 

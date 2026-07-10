@@ -15,18 +15,24 @@ const transform = (list: IWordList) => ({
   updated_at: list.updated_at.toISOString()
 });
 
-router.post('/', validate(createListSchema), async (req, res) => {
+router.post('/', validate(createListSchema), async (req, res, next) => {
   try {
-    const list = await WordList.create(req.body);
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
+    const list = await WordList.create({ ...req.body, userId });
     res.status(201).json(transform(list));
   } catch (error) {
-    res.status(500).json({ message: 'Error creating list' });
+    next(error);
   }
 });
 
-router.get('/', async (req, res) => {
+router.get('/', async (req, res, next) => {
   try {
-    const lists = await WordList.find().sort({ created_at: -1 }).lean();
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
+    const lists = await WordList.find({ userId }).sort({ created_at: -1 }).lean();
     const data = await Promise.all(lists.map(async (list) => {
       const words = await Word.find({ 'ownedByLists.listId': list._id }).lean();
       const contexts = words.map(w => w.ownedByLists.find(c => c.listId.toString() === list._id.toString()));
@@ -41,49 +47,56 @@ router.get('/', async (req, res) => {
     }));
     res.json(data);
   } catch (error) {
-    res.status(500).json({ message: 'Error fetching lists' });
+    next(error);
   }
 });
 
-router.get('/:id', validate(listParamsSchema), async (req, res) => {
+router.get('/:id', validate(listParamsSchema), async (req, res, next) => {
   try {
     const { id } = req.params;
-    const list = await WordList.findById(id).lean();
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
+    const list = await WordList.findOne({ _id: id, userId }).lean();
     if (!list) return res.status(404).json({ message: 'List not found' });
     
     res.json(transform(list));
   } catch (error) {
-    res.status(500).json({ message: 'Error fetching list' });
+    next(error);
   }
 });
 
-router.put('/:id', validate(updateListSchema), async (req, res) => {
+router.put('/:id', validate(updateListSchema), async (req, res, next) => {
   try {
     const { id } = req.params;
-    const list = await WordList.findByIdAndUpdate(id, req.body, { new: true, lean: true });
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
+    const list = await WordList.findOneAndUpdate({ _id: id, userId }, req.body, { new: true, lean: true });
     if (!list) return res.status(404).json({ message: 'List not found' });
     
     res.json(transform(list));
   } catch (error) {
-    res.status(500).json({ message: 'Error updating list' });
+    next(error);
   }
 });
 
-router.delete('/:id', validate(listParamsSchema), async (req, res) => {
+router.delete('/:id', validate(listParamsSchema), async (req, res, next) => {
   try {
     const { id } = req.params;
-    
-    await Promise.all([
-      Word.updateMany({ 'ownedByLists.listId': id }, { $pull: { ownedByLists: { listId: id } } }),
-      Word.deleteMany({ ownedByLists: { $size: 0 } })
-    ]);
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
 
-    const deleted = await WordList.findByIdAndDelete(id);
+    const deleted = await WordList.findOneAndDelete({ _id: id, userId });
     if (!deleted) return res.status(404).json({ message: 'List not found' });
+    
+    // Run sequentially to avoid race conditions of leaving orphans
+    await Word.updateMany({ 'ownedByLists.listId': id }, { $pull: { ownedByLists: { listId: id } } });
+    await Word.deleteMany({ ownedByLists: { $size: 0 } });
     
     res.status(204).send();
   } catch (error) {
-    res.status(500).json({ message: 'Error deleting list' });
+    next(error);
   }
 });
 

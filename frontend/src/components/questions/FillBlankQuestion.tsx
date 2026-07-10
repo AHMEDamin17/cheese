@@ -1,9 +1,4 @@
-import { 
-  Text, 
-  Input, 
-  VStack 
-} from '@chakra-ui/react';
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Exercise, Question } from '../../types';
 
 interface FillBlankQuestionProps {
@@ -23,7 +18,6 @@ export const FillBlankQuestion: React.FC<FillBlankQuestionProps> = ({
 }) => {
   const [fillBlankAnswer, setFillBlankAnswer] = useState('');
 
-  // Reset local state when selectedAnswer changes (new question)
   useEffect(() => {
     setFillBlankAnswer(selectedAnswer || '');
   }, [selectedAnswer, question.word]);
@@ -33,29 +27,33 @@ export const FillBlankQuestion: React.FC<FillBlankQuestionProps> = ({
     onAnswerChange(value);
   };
 
+  const getBorderColor = () => {
+    if (!isAnswered) return 'border-[var(--border)] focus:border-[var(--accent)] hover:border-[var(--border-strong)]';
+    if (isCorrect) return 'border-green-500 bg-green-50';
+    return 'border-red-500 bg-red-50';
+  };
+
   return (
-    <VStack spacing={4} align="stretch">
-      <Text fontSize={{ base: 'lg', md: 'xl' }} textAlign="center">
-        {question.question}
-      </Text>
-      <Input
+    <div className="space-y-6">
+      <input
+        type="text"
         value={fillBlankAnswer}
         onChange={(e) => handleFillBlankChange(e.target.value)}
         placeholder="Type your answer here..."
-        size="lg"
-        textAlign="center"
-        bg="slate.700"
-        border="2px"
-        borderColor={isAnswered ? (isCorrect ? 'green.500' : 'red.500') : 'slate.600'}
-        _hover={{ borderColor: isAnswered ? undefined : 'slate.500' }}
-        _focus={{ borderColor: 'blue.500' }}
-        isDisabled={isAnswered}
+        disabled={isAnswered}
+        className={`w-full text-center text-xl p-4 rounded-xl border-2 transition-colors focus:outline-none ${getBorderColor()} ${isAnswered ? 'opacity-90' : 'bg-[var(--surface)] text-[var(--foreground)]'}`}
       />
+      
       {isAnswered && !isCorrect && (
-        <Text color="green.400" textAlign="center" fontSize="md">
-          Correct answer: {question.correctAnswer}
-        </Text>
+        <div className="text-center">
+          <p className="text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+            Correct answer
+          </p>
+          <p className="text-xl font-serif text-green-600">
+            {question.correctAnswer}
+          </p>
+        </div>
       )}
-    </VStack>
+    </div>
   );
 };

@@ -9,7 +9,7 @@ if (!environment.openaiApiKey) {
   throw new Error('Missing OpenAI API key. Check OPENAI_API_KEY in .env');
 }
 
-export const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+export const DEFAULT_MODEL = 'llama-3.1-8b-instant';
 export const VISION_MODEL = 'llama-3.2-90b-vision-preview';
 
 // Custom fetch to strip json_schema for Groq compatibility
@@ -53,20 +53,20 @@ try {
 
   //    redirect it to the Groq equivalent
   const GROQ_MODEL_MAP: Record<string, string> = {
-    'gpt-4.1': 'llama-3.3-70b-versatile',
-    'gpt-4o': 'llama-3.3-70b-versatile',
-    'gpt-4o-mini': 'llama-3.3-70b-versatile',
-    'gpt-4-turbo': 'llama-3.3-70b-versatile',
-    'gpt-3.5-turbo': 'llama-3.3-70b-versatile',
-    'gpt-4o-realtime-preview-2024-12-17': 'llama-3.3-70b-versatile',
-    'llama-3.2-90b-vision-preview': 'meta-llama/llama-4-scout-17b-16e-instruct',
-    'llama-3.2-11b-vision-preview': 'meta-llama/llama-4-scout-17b-16e-instruct'
+    'gpt-4.1': 'llama-3.1-8b-instant',
+    'gpt-4o': 'llama-3.1-8b-instant',
+    'gpt-4o-mini': 'llama-3.1-8b-instant',
+    'gpt-4-turbo': 'llama-3.1-8b-instant',
+    'gpt-3.5-turbo': 'llama-3.1-8b-instant',
+    'gpt-4o-realtime-preview-2024-12-17': 'llama-3.1-8b-instant',
+    'llama-3.2-90b-vision-preview': 'gemma-4-31b',
+    'llama-3.2-11b-vision-preview': 'gemma-4-31b'
   };
 
   const originalGetModel = OpenAIProvider.prototype.getModel;
   OpenAIProvider.prototype.getModel = async function(modelName?: string) {
     const targetModel = (!modelName || GROQ_MODEL_MAP[modelName])
-      ? (GROQ_MODEL_MAP[modelName ?? ''] ?? 'llama-3.3-70b-versatile')
+      ? (GROQ_MODEL_MAP[modelName ?? ''] ?? 'llama-3.1-8b-instant')
       : modelName;
     return originalGetModel.call(this, targetModel);
   };

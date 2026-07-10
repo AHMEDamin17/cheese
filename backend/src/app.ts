@@ -27,7 +27,22 @@ const app = express();
 
 // Global middleware
 app.use(helmet());
-app.use(cors());
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  process.env.FRONTEND_URL
+].filter(Boolean) as string[];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.indexOf(origin) !== -1) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  credentials: true
+}));
 app.use(express.json());
 
 // Apply rate limiter only to OpenAI-powered routes
@@ -74,3 +89,8 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 export default app; 
+
+
+
+
+

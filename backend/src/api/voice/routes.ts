@@ -117,14 +117,21 @@ Base Language: ${context?.userLanguages?.baseLanguage || 'English'}.
 Target Language: ${context?.userLanguages?.targetLanguage || 'English'}.
 Keep your answers brief and conversational, suitable for voice synthesis.`;
 
+      // Sanitize history to prevent prompt injection
+      const sanitizedHistory = Array.isArray(history)
+        ? history
+            .filter((msg: any) => msg && (msg.role === 'user' || msg.role === 'assistant') && typeof msg.content === 'string')
+            .map((msg: any) => ({ role: msg.role, content: msg.content }))
+        : [];
+
       const messages = [
         { role: 'system', content: systemMessage },
-        ...history,
+        ...sanitizedHistory,
         { role: 'user', content: message }
       ];
 
       const response = await openai.chat.completions.create({
-        model: 'llama-3.3-70b-versatile', // POC fallback
+        model: 'llama-3.1-8b-instant', // POC fallback
         messages,
       });
 

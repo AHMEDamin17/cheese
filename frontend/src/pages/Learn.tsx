@@ -1,55 +1,24 @@
-import { 
-  Box, 
-  Button, 
-  Text, 
-  Flex, 
-  Progress, 
-  Badge, 
-  IconButton,
-  useToast,
-  Spinner,
-  Center,
-  VStack,
-  HStack,
-  Divider,
-  Card,
-  CardHeader,
-  CardBody,
-  Stat,
-  StatLabel,
-  StatNumber,
-  StatHelpText,
-  SimpleGrid,
-  Icon,
-  useColorModeValue
-} from '@chakra-ui/react';
-import { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { useToast } from '../components/ui/Toast';
 import { Exercise, WordList } from '../types';
-import { ArrowBackIcon, CloseIcon, CheckCircleIcon, InfoIcon, StarIcon } from '@chakra-ui/icons';
 import { apiService } from '../services/api';
 import { QuestionRenderer } from '../components/QuestionRenderer';
 import { SessionService } from '../services/sessionService';
 import { validateAnswer } from '../utils/answerValidation';
-
-const fadeIn = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 }
-};
-
-
-const MotionBox = motion(Box);
+import { Button } from '../components/ui/Button';
+import { BackLink } from '../components/ui/BackLink';
+import { FaGraduationCap, FaStar, FaFire, FaTimes } from 'react-icons/fa';
 
 export const Learn = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { state } = useLocation();
   const toast = useToast();
-  const hasInitializedRef = useRef(false);
-  const isMountedRef = useRef(false);
-  
-  const [list] = useState<WordList | null>(state?.list || null);
+  const hasInitRef = useRef(false);
+  const isMountRef = useRef(false);
+
+  const [list, setList] = useState<WordList | null>(state?.list || null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [currentExercise, setCurrentExercise] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState('');
@@ -59,112 +28,56 @@ export const Learn = () => {
   const [sessionService, setSessionService] = useState<SessionService | null>(null);
   const [sessionProgress, setSessionProgress] = useState<any>(null);
   const [isValidating, setIsValidating] = useState(false);
-  const [actualCorrectness, setActualCorrectness] = useState<boolean | null>(null);
+  const [actualCorrect, setActualCorrect] = useState<boolean | null>(null);
+  const [learnStarted, setLearnStarted] = useState(false);
 
   useEffect(() => {
-    if (isMountedRef.current) return;
-    isMountedRef.current = true;
-
-    const initLearn = async () => {
-      if (!id || !list || hasInitializedRef.current) return;
-      
+    if (isMountRef.current) return;
+    isMountRef.current = true;
+    (async () => {
+      if (!id || hasInitRef.current) return;
       try {
         setIsLoading(true);
-        
-        // Start learning session
-        const response = await apiService.startLearning(id);
-        if (response && response.exercises) {
-          setExercises(response.exercises);
-          const service = new SessionService(response.exercises);
-          setSessionService(service);
-          setSessionProgress(service.getCurrentProgress());
-          hasInitializedRef.current = true;
-        } else {
-          throw new Error('Invalid response from server');
+        let currentList = list;
+        if (!currentList) {
+          currentList = await apiService.getList(id);
+          setList(currentList);
         }
-      } catch (error: any) {
-        console.error('Error initializing learning session:', error);
-        toast({
-          title: 'Error',
-          description: error.response?.data?.message || 'Failed to start learning session',
-          status: 'error',
-          duration: 5000,
-          isClosable: true,
-        });
+        const response = await apiService.startLearning(id);
+        if (response?.exercises) {
+          setExercises(response.exercises);
+          const svc = new SessionService(response.exercises);
+          setSessionService(svc);
+          setSessionProgress(svc.getCurrentProgress());
+          hasInitRef.current = true;
+        } else throw new Error('Invalid response');
+      } catch {
+        toast({ title: 'Failed to prepare session', status: 'error', duration: 5000, isClosable: true });
         navigate(`/lists/${id}`);
       } finally {
         setIsLoading(false);
       }
-    };
-
-    initLearn();
-  }, [id, navigate, toast]);
-
-  const loadMoreExercises = async () => {
-    if (!id || !exercises.length) return false;
-    
-    try {
-      setIsLoading(true);
-      const response = await apiService.getExercises(id);
-      
-      if (response && response.exercises && response.exercises.length > 0) {
-        const newExercises = [...exercises, ...response.exercises];
-        setExercises(newExercises);
-        // Create new session service with all exercises
-        const service = new SessionService(newExercises);
-        setSessionService(service);
-        setCurrentExercise(exercises.length); // Start from the first new exercise
-        setSelectedAnswer('');
-        setIsAnswered(false);
-        setIsCompleted(false);
-        return true;
-      }
-      return false;
-    } catch (error: any) {
-      console.error('Error loading more exercises:', error);
-      toast({
-        title: 'Error',
-        description: error.response?.data?.message || 'Failed to load more exercises',
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
-      return false;
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    })();
+  }, [id, navigate, toast, list]);
 
   const handleAnswer = async () => {
-    if (isValidating) return; // Prevent multiple submissions
-    
+    if (isValidating || !selectedAnswer) return;
     setIsValidating(true);
     const exercise = exercises[currentExercise];
-    
     try {
-      let isValid = false;
-      
-      // Use async validation for all question types for consistency
-      isValid = await validateAnswer(selectedAnswer, exercise, list?.context);
-      
-      // Store the actual correctness for UI display
-      setActualCorrectness(isValid);
+      const isValid = await validateAnswer(selectedAnswer, exercise, list?.context);
+      setActualCorrect(isValid);
       setIsAnswered(true);
-      
       if (sessionService) {
-        // Use the actual validation result
         sessionService.answerQuestion(selectedAnswer, exercise, isValid);
         setSessionProgress(sessionService.getCurrentProgress());
       }
-    } catch (error) {
-      console.error('Error validating answer:', error);
-      // Fallback to normal validation
-      const fallbackCorrect = selectedAnswer === exercise.correctAnswer;
-      setActualCorrectness(fallbackCorrect);
+    } catch {
+      const fallback = selectedAnswer === exercise.correctAnswer;
+      setActualCorrect(fallback);
       setIsAnswered(true);
-      
       if (sessionService) {
-        sessionService.answerQuestion(selectedAnswer, exercise, fallbackCorrect);
+        sessionService.answerQuestion(selectedAnswer, exercise, fallback);
         setSessionProgress(sessionService.getCurrentProgress());
       }
     } finally {
@@ -173,328 +86,178 @@ export const Learn = () => {
   };
 
   const handleNext = async () => {
-    const isLastExercise = currentExercise === exercises.length - 1;
-    
-    if (isLastExercise) {
+    if (currentExercise === exercises.length - 1) {
       setIsCompleted(true);
-      if (sessionService) {
-        sessionService.completeSession();
-      }
+      sessionService?.completeSession();
       return;
     }
-    
-    if (sessionService) {
-      sessionService.nextQuestion();
-      setSessionProgress(sessionService.getCurrentProgress());
-    }
-    
-    setCurrentExercise(prev => prev + 1);
+    sessionService?.nextQuestion();
+    setSessionProgress(sessionService?.getCurrentProgress());
+    setCurrentExercise(p => p + 1);
     setSelectedAnswer('');
     setIsAnswered(false);
-    setActualCorrectness(null); // Reset validation result
+    setActualCorrect(null);
+  };
+
+  const loadMore = async () => {
+    if (!id || !exercises.length) return;
+    setIsLoading(true);
+    try {
+      const res = await apiService.getExercises(id);
+      if (res?.exercises?.length > 0) {
+        const merged = [...exercises, ...res.exercises];
+        setExercises(merged);
+        const svc = new SessionService(merged);
+        setSessionService(svc);
+        setCurrentExercise(exercises.length);
+        setSelectedAnswer('');
+        setIsAnswered(false);
+        setIsCompleted(false);
+      }
+    } catch {
+      toast({ title: 'Error loading more', status: 'error', duration: 3000, isClosable: true });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   if (isLoading) {
     return (
-      <Center h="calc(100vh - 64px)">
-        <Spinner size="xl" color="green.500" thickness="4px" />
-      </Center>
+      <div className="flex justify-center items-center h-[50vh]">
+        <div className="w-8 h-8 border-4 border-[var(--border)] border-t-[var(--accent)] rounded-full animate-spin" />
+      </div>
     );
   }
 
-  if (!list || !exercises.length) {
+  if (!list || !exercises.length) return null;
+
+  if (!learnStarted) {
     return (
-      <Box textAlign="center" py={10}>
-        <Text mb={4}>No exercises available</Text>
-        <Link to="/lists">
-          <Button variant="solid">Back to Lists</Button>
-        </Link>
-      </Box>
+      <div className="max-w-[720px] mx-auto pb-20">
+        <BackLink to={`/lists/${list.id}`} className="mb-12 justify-center w-full md:justify-start">{list.name}</BackLink>
+
+        <div className="border border-[var(--border)] rounded-[12px] bg-white p-7 md:p-10 shadow-sm mx-4 md:mx-0">
+          <div className="flex justify-center mb-6">
+            <FaGraduationCap className="text-3xl text-[var(--border-strong)]" />
+          </div>
+          
+          <div className="text-center mb-8">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--foreground)] mb-4">
+              LEARN · {list.name.toUpperCase()}
+            </p>
+            <h1 className="font-serif text-[32px] tracking-tight text-[var(--foreground)] mb-4">
+              Ready to learn new words?
+            </h1>
+            <p className="text-[15px] leading-relaxed text-[var(--foreground)] max-w-lg mx-auto">
+              You'll get a series of exercises to help you master these words. Take your time, use hints if you need them, and learn at your own pace.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 border-y border-[var(--border)] py-6 mb-10 text-center max-w-md mx-auto">
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Exercises</span>
+              <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{exercises.length}</span>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Words in list</span>
+              <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{list.wordCount || 0}</span>
+            </div>
+          </div>
+
+          <Button 
+            variant="secondary" 
+            onClick={() => setLearnStarted(true)} 
+            className="w-full !rounded-lg py-3.5 bg-[var(--surface-alt)] font-medium text-[var(--text-secondary)] border-transparent shadow-none"
+          >
+            <span className="mr-2">📚</span> Start learning
+          </Button>
+        </div>
+      </div>
     );
   }
 
   const exercise = exercises[currentExercise];
-  const progress = ((currentExercise + 1) / exercises.length) * 100;
-  const streak = sessionProgress?.stats.streak || 0;
-  const score = sessionProgress?.stats.score || 0;
+  const qTypeLabel = exercise.type.replace('_', ' ').toUpperCase();
+
+  if (isCompleted) {
+    const score = sessionProgress?.stats?.score || 0;
+    return (
+      <div className="max-w-[720px] mx-auto pb-20">
+        <BackLink to={`/lists/${list.id}`} className="mb-12 justify-center w-full md:justify-start">{list.name}</BackLink>
+        <div className="border border-[var(--border)] rounded-[12px] bg-white p-7 md:p-10 shadow-sm text-center">
+          <div className="flex justify-center mb-6">
+            <FaStar className="text-4xl text-amber-500" />
+          </div>
+          <h1 className="font-serif text-[32px] tracking-tight text-[var(--foreground)] mb-2">
+            Session Complete
+          </h1>
+          <p className="text-[15px] text-[var(--text-secondary)] mb-8">
+            You scored <strong className="text-[var(--foreground)]">{score} points</strong>. Great work on this learning session.
+          </p>
+          <div className="flex flex-col gap-3 max-w-sm mx-auto">
+            <Button variant="secondary" onClick={loadMore} disabled={isLoading} className="w-full justify-center !rounded-lg py-3">
+              {isLoading ? 'Loading...' : 'Continue Learning'}
+            </Button>
+            <Button variant="secondary" onClick={() => navigate(`/lists/${id}`)} className="w-full justify-center !rounded-lg py-3 bg-white text-[var(--text-secondary)]">
+              Back to List
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <MotionBox
-      initial="hidden"
-      animate="visible"
-      variants={fadeIn}
-      transition={{ duration: 0.5 }}
-      p={4}
-    >
-      <Flex mb={4}>
-        <IconButton
-          aria-label="Go back"
-          icon={<ArrowBackIcon />}
-          variant="ghost"
-          onClick={() => navigate(-1)}
-          size="lg"
-        />
-      </Flex>
+    <div className="max-w-[720px] mx-auto pb-20">
+      <BackLink to={`/lists/${list.id}`} className="mb-12 justify-center w-full md:justify-start">{list.name}</BackLink>
+      
+      <div className="border border-[var(--border)] rounded-[12px] bg-white p-7 md:p-10 shadow-sm relative overflow-hidden">
+        
+        {/* Progress header */}
+        <div className="flex justify-between items-center mb-8 text-[var(--text-secondary)] text-sm">
+          <div className="flex items-center gap-2">
+            {sessionProgress?.stats?.streak > 0 && (
+              <span className="flex items-center gap-1 text-orange-600 bg-orange-100 px-2 py-0.5 rounded-full font-bold text-xs">
+                <FaFire className="text-[10px]" /> {sessionProgress.stats.streak}
+              </span>
+            )}
+          </div>
+          <div>{currentExercise + 1} of {exercises.length}</div>
+        </div>
 
-      <Flex 
-        justify="space-between" 
-        align="center" 
-        mb={6}
-        direction={{ base: 'column', md: 'row' }}
-        gap={4}
-      >
-        <Box>
-          <Text 
-            textStyle="h1"
-            color="white"
-            fontSize={{ base: '3xl', md: '4xl' }}
-          >
-            Learning: {list.name}
-          </Text>
-          <Flex 
-            gap={4} 
-            mt={2} 
-            flexWrap="wrap" 
-            justify={{ base: 'center', md: 'flex-start' }}
-          >
-            <Badge 
-              colorScheme="green" 
-              p={2} 
-              borderRadius="full"
-              style={streak > 0 ? { animation: 'pulse 1s ease infinite' } : undefined}
-            >
-              🔥 Streak: {streak}
-            </Badge>
-            <Badge colorScheme="blue" p={2} borderRadius="full">
-              ✨ Progress: {Math.round(progress)}%
-            </Badge>
-            <Badge colorScheme="purple" p={2} borderRadius="full">
-              ⭐ Score: {score}
-            </Badge>
-          </Flex>
-        </Box>
-        <Link to={`/lists/${id}`}>
-          <IconButton
-            aria-label="Exit"
-            icon={<CloseIcon />}
-            variant="ghost"
-            size="lg"
-          />
-        </Link>
-      </Flex>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--foreground)] mb-6">
+          {qTypeLabel} · {list.name.toUpperCase()}
+        </p>
 
-      <Progress 
-        value={progress} 
-        mb={8} 
-        rounded="full" 
-        size="sm"
-        colorScheme="green"
-        hasStripe
-        isAnimated
-      />
-
-      <MotionBox
-        layerStyle="card"
-        maxW="800px"
-        mx="auto"
-        variants={fadeIn}
-        initial="hidden"
-        animate="visible"
-        boxShadow="2xl"
-        borderWidth="1px"
-        borderColor="green.500"
-        px={{ base: 4, md: 8 }}
-        py={6}
-      >
         <QuestionRenderer
           question={exercise}
           selectedAnswer={selectedAnswer}
           onAnswerChange={setSelectedAnswer}
           isAnswered={isAnswered}
-          isCorrect={actualCorrectness}
+          isCorrect={actualCorrect}
         />
 
-        {isAnswered && (
-          <MotionBox
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            mt={6}
-            p={4}
-            bg={actualCorrectness ? 'green.500' : '#FF4D4F'}
-            borderRadius="lg"
-            textAlign="center"
-          >
-            <Text color="white" fontSize={{ base: 'lg', md: 'xl' }} fontWeight="bold">
-              {actualCorrectness ? '🎉 Excellent!' : '💡 Keep Learning!'}
-            </Text>
-            <Text color="white" mt={2} fontSize={{ base: 'sm', md: 'md' }}>
-              {actualCorrectness 
-                ? sessionProgress?.stats?.streak > 1 ? `You're on fire! ${sessionProgress.stats.streak} correct in a row!` : 'Great job!'
-                : exercise.type === 'fill_blank' || exercise.type === 'matching' 
-                  ? 'Check the correct answer above'
-                  : `The correct answer is: ${exercise.correctAnswer}`}
-            </Text>
-            
-          </MotionBox>
-        )}
-
-        {/* Session Completion Card */}
-        {isCompleted && sessionService && (
-          <MotionBox
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            mt={6}
-          >
-            <Card 
-              bg={useColorModeValue('white', 'gray.800')}
-              borderColor={useColorModeValue('green.200', 'green.600')}
-              borderWidth="2px"
-              shadow="xl"
-            >
-              <CardHeader pb={2}>
-                <HStack spacing={3} justify="center">
-                  <Icon as={CheckCircleIcon} color="green.500" boxSize={8} />
-                  <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue('gray.800', 'white')}>
-                    🎉 Session Complete!
-                  </Text>
-                </HStack>
-              </CardHeader>
-              <CardBody pt={2}>
-                <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6} mb={4}>
-                  <Stat textAlign="center">
-                    <StatLabel color={useColorModeValue('gray.600', 'gray.400')}>
-                      <HStack justify="center" spacing={1}>
-                        <CheckCircleIcon color="green.500" />
-                        <Text>Correct</Text>
-                      </HStack>
-                    </StatLabel>
-                    <StatNumber color="green.500" fontSize="3xl">
-                      {sessionProgress?.stats.correct}
-                    </StatNumber>
-                    <StatHelpText color={useColorModeValue('gray.500', 'gray.400')}>
-                      Great job!
-                    </StatHelpText>
-                  </Stat>
-                  
-                  <Stat textAlign="center">
-                    <StatLabel color={useColorModeValue('gray.600', 'gray.400')}>
-                      <HStack justify="center" spacing={1}>
-                        <InfoIcon color="orange.500" />
-                        <Text>Incorrect</Text>
-                      </HStack>
-                    </StatLabel>
-                    <StatNumber color="orange.500" fontSize="3xl">
-                      {sessionProgress?.stats.incorrect}
-                    </StatNumber>
-                    <StatHelpText color={useColorModeValue('gray.500', 'gray.400')}>
-                      Learning opportunity
-                    </StatHelpText>
-                  </Stat>
-                  
-                  <Stat textAlign="center">
-                    <StatLabel color={useColorModeValue('gray.600', 'gray.400')}>
-                      <HStack justify="center" spacing={1}>
-                        <StarIcon color="purple.500" />
-                        <Text>Best Streak</Text>
-                      </HStack>
-                    </StatLabel>
-                    <StatNumber color="purple.500" fontSize="3xl">
-                      {sessionProgress?.stats.maxStreak}
-                    </StatNumber>
-                    <StatHelpText color={useColorModeValue('gray.500', 'gray.400')}>
-                      On fire! 🔥
-                    </StatHelpText>
-                  </Stat>
-                </SimpleGrid>
-                
-                <Divider mb={4} />
-                
-                <VStack spacing={2}>
-                  <Text fontSize="lg" fontWeight="semibold" color={useColorModeValue('gray.700', 'gray.200')}>
-                    Performance Insights
-                  </Text>
-                  <HStack spacing={2} wrap="wrap" justify="center">
-                    {sessionService.getInsights().map((insight, index) => (
-                      <Badge key={index} colorScheme="blue" fontSize="sm" p={2} borderRadius="full">
-                        {insight}
-                      </Badge>
-                    ))}
-                  </HStack>
-                  
-                  <Text fontSize="sm" color={useColorModeValue('gray.600', 'gray.400')} textAlign="center" mt={2}>
-                    Final Score: <Text as="span" fontWeight="bold" color="blue.500">{sessionProgress?.stats.score} points</Text>
-                  </Text>
-                </VStack>
-              </CardBody>
-            </Card>
-          </MotionBox>
-        )}
-
-        <Flex justify="center" mt={8} gap={4}>
+        <div className="mt-8 flex justify-end gap-3">
           {!isAnswered ? (
-            <Button
-              variant="solid"
-              colorScheme="blue"
-              size="lg"
+            <Button 
+              variant="secondary" 
               onClick={handleAnswer}
-              isDisabled={!selectedAnswer || isValidating}
-              isLoading={isValidating}
-              loadingText="Validating..."
-              _hover={{
-                transform: 'translateY(-2px)',
-                shadow: 'lg'
-              }}
-              transition="all 0.2s"
+              disabled={!selectedAnswer || isValidating}
+              className="!rounded-lg px-8 py-2.5 bg-[var(--surface-alt)] font-medium text-[var(--text-secondary)] border-transparent shadow-none"
             >
-              Check Answer
+              {isValidating ? 'Checking...' : 'Submit'} <span className="ml-1">→</span>
             </Button>
-          ) : isCompleted ? (
-            <>
-              <Button
-                variant="outline"
-                colorScheme="green"
-                size="lg"
-                onClick={() => navigate(`/lists/${id}`)}
-                _hover={{
-                  transform: 'translateY(-2px)',
-                  shadow: 'lg'
-                }}
-                transition="all 0.2s"
-              >
-                Complete
-              </Button>
-              <Button
-                variant="solid"
-                colorScheme="blue"
-                size="lg"
-                onClick={loadMoreExercises}
-                isLoading={isLoading}
-                _hover={{
-                  transform: 'translateY(-2px)',
-                  shadow: 'lg'
-                }}
-                transition="all 0.2s"
-              >
-                Continue Learning
-              </Button>
-            </>
           ) : (
-            <Button
-              variant="solid"
-              colorScheme="green"
-              size="lg"
+            <Button 
+              variant="secondary" 
               onClick={handleNext}
-              _hover={{
-                transform: 'translateY(-2px)',
-                shadow: 'lg'
-              }}
-              transition="all 0.2s"
+              className="!rounded-lg px-8 py-2.5 bg-[var(--surface-alt)] font-medium text-[var(--foreground)] border-transparent shadow-none"
             >
-              {currentExercise === exercises.length - 1 ? 'Finish Session' : 'Next Exercise'}
+              Next <span className="ml-1">→</span>
             </Button>
           )}
-        </Flex>
-      </MotionBox>
-    </MotionBox>
+        </div>
+      </div>
+    </div>
   );
-}; 
+};

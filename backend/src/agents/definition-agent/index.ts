@@ -11,7 +11,7 @@ export const definitionAgent = new Agent({
   name: 'Definition Agent',
   instructions: promptContent,
   // outputType: DefinitionResult,
-  model: 'llama-3.3-70b-versatile',
+  model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.5,
     maxTokens: 200

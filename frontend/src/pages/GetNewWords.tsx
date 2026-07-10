@@ -1,372 +1,235 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Box,
-  Container,
-  Heading,
-  VStack,
-  HStack,
-  Text,
-  Button,
-  Input,
-  FormControl,
-  FormLabel,
-  Card,
-  CardBody,
-  useToast,
-  Badge,
-  Wrap,
-  WrapItem,
-  Spinner,
-  Center,
-  useColorModeValue,
-  Divider,
-  RadioGroup,
-  Radio,
-  Flex
-} from '@chakra-ui/react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaRandom, FaArrowRight } from 'react-icons/fa';
+import { Modal } from '../components/ui/Modal';
+import { useToast } from '../components/ui/Toast';
+import { useDisclosure } from '../hooks/useDisclosure';
 import { apiService } from '../services/api';
-import { WordList } from '../types';
+import { ViewHeader } from '../components/ui/ViewHeader';
+import { Button } from '../components/ui/Button';
+import { Pill } from '../components/ui/Pill';
+import { FaPlus, FaCheck, FaVolumeUp } from 'react-icons/fa';
+
+const DIFFICULTY_OPTIONS = [
+  { value: 'basic', label: 'Basic', desc: 'Common, everyday words' },
+  { value: 'intermediate', label: 'Intermediate', desc: 'Sophisticated words' },
+  { value: 'advanced', label: 'Advanced', desc: 'Complex, nuanced words' },
+] as const;
 
 export const GetNewWords: React.FC = () => {
-  const [wordLists, setWordLists] = useState<WordList[]>([]);
-  const [customContext, setCustomContext] = useState('');
-  const [selectedContext, setSelectedContext] = useState<string>('');
-  const [selectedDifficulty, setSelectedDifficulty] = useState<'basic' | 'intermediate' | 'advanced'>('intermediate');
-  const [loading, setLoading] = useState(true);
-  const [generatingContext, setGeneratingContext] = useState(false);
-  const [startingSession, setStartingSession] = useState(false);
-  
   const navigate = useNavigate();
   const toast = useToast();
+  const { isOpen, onOpen, onClose } = useDisclosure();
+
+  const [topic, setTopic] = useState('');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<'basic' | 'intermediate' | 'advanced'>('intermediate');
+  const [isGenerating, setIsGenerating] = useState(false);
   
-  const cardBg = useColorModeValue('white', '#1E293B');
-  const borderColor = useColorModeValue('gray.200', '#334155');
+  const [generatedWords, setGeneratedWords] = useState<Array<{word: string, meaning: string, pos?: string}>>([]);
+  const [addedWords, setAddedWords] = useState<Set<string>>(new Set());
+  
+  const [listName, setListName] = useState('');
+  const [isAdding, setIsAdding] = useState(false);
+  const [wordsToAdd, setWordsToAdd] = useState<Array<{word: string, meaning: string}>>([]);
 
-  useEffect(() => {
-    loadWordLists();
-  }, []);
-
-  const loadWordLists = async () => {
+  const handleGenerateWords = async () => {
+    if (!topic.trim()) return;
+    setIsGenerating(true);
     try {
-      const lists = await apiService.getLists();
-      setWordLists(lists);
-    } catch (error) {
-      console.error('Failed to load word lists:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to load your word lists',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      const response = await apiService.generateVocabularyWords(topic.trim(), selectedDifficulty, 10);
+      setGeneratedWords(response.words.map(w => ({
+        word: w.word,
+        meaning: w.meaning,
+        pos: w.partOfSpeech || ''
+      })));
+      setAddedWords(new Set());
+    } catch {
+      toast({ title: 'Error generating words', status: 'error', duration: 3000, isClosable: true });
     } finally {
-      setLoading(false);
+      setIsGenerating(false);
     }
   };
 
-  const handleGenerateRandomContext = async () => {
-    setGeneratingContext(true);
+  const openAddModal = (words: Array<{word: string, meaning: string}>) => {
+    setWordsToAdd(words);
+    setListName(`Words about ${topic}`);
+    onOpen();
+  };
+
+  const handleAddToList = async () => {
+    if (!listName.trim() || wordsToAdd.length === 0) return;
+    setIsAdding(true);
     try {
-      const suggestions = await apiService.getContextSuggestions();
-      if (suggestions.suggestions.length > 0) {
-        const randomContext = suggestions.suggestions[0];
-        setSelectedContext(randomContext);
-        setCustomContext(randomContext);
-        toast({
-          title: 'Random Context Generated!',
-          description: `Generated context: "${randomContext}"`,
-          status: 'success',
-          duration: 3000,
-          isClosable: true,
-        });
+      // First create a list
+      const newList = await apiService.createList({ 
+        name: listName.trim(), 
+        description: `Generated words about ${topic}`,
+        context: topic 
+      });
+      
+      // Add words to it sequentially
+      for (const w of wordsToAdd) {
+        await apiService.addWord(newList.id, w.word, w.meaning);
+        setAddedWords(prev => new Set(prev).add(w.word));
       }
-    } catch (error) {
-      console.error('Failed to generate random context:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to generate random context',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      
+      toast({ title: 'Words added to library', status: 'success', duration: 3000, isClosable: true });
+      onClose();
+      // Optional: navigate(`/lists/${newList.id}`);
+    } catch {
+      toast({ title: 'Error adding words', status: 'error', duration: 3000, isClosable: true });
     } finally {
-      setGeneratingContext(false);
+      setIsAdding(false);
     }
   };
-
-  const handleStartLearning = async () => {
-    const contextToUse = selectedContext || customContext.trim();
-    
-    if (!contextToUse) {
-      toast({
-        title: 'No Context Selected',
-        description: 'Please select a context or enter a custom one',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
-
-    setStartingSession(true);
-    try {
-      // Navigate to the learning session with the selected context and difficulty
-      navigate('/learn-new-words/session', { 
-        state: { 
-          context: contextToUse,
-          difficulty: selectedDifficulty
-        }
-      });
-    } catch (error) {
-      console.error('Failed to start learning session:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to start learning session',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    } finally {
-      setStartingSession(false);
-    }
-  };
-
-  const handleContextSelect = (context: string) => {
-    setSelectedContext(context);
-    setCustomContext(context);
-  };
-
-  if (loading) {
-    return (
-      <Container maxW="container.xl" py={8}>
-        <Center>
-          <Spinner size="xl" color="blue.500" />
-        </Center>
-      </Container>
-    );
-  }
 
   return (
-    <Box minH="100vh" bg={useColorModeValue('gray.50', '#0F172A')}>
-      <Container maxW="container.xl" py={8} px={{ base: 4, md: 8 }}>
-        <VStack spacing={8} align="stretch">
-          {/* Header */}
-          <Flex 
-            justify="space-between" 
-            align={{ base: 'flex-start', md: 'center' }}
-            direction={{ base: 'column', md: 'row' }}
-            gap={4}
+    <div className="max-w-5xl mx-auto pb-20">
+      <ViewHeader
+        eyebrow="Discover"
+        title="Find new words"
+        description="Tell us what you're interested in, and we'll find relevant vocabulary for you to learn."
+      />
+
+      <div className="flex flex-col md:flex-row gap-6 mb-12">
+        <div className="flex-1 space-y-2">
+          <label className="block text-[13px] font-medium text-[var(--foreground)]">
+            Topic or context
+          </label>
+          <input
+            type="text"
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            placeholder="e.g. Psychology, Space exploration..."
+            className="w-full px-4 py-3 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] text-[15px] text-[var(--foreground)] placeholder-[var(--text-muted)] shadow-sm"
+          />
+        </div>
+        
+        <div className="w-full md:w-64 space-y-2">
+          <label className="block text-[13px] font-medium text-[var(--foreground)]">
+            Difficulty level
+          </label>
+          <div className="relative">
+            <select
+              value={selectedDifficulty}
+              onChange={(e) => setSelectedDifficulty(e.target.value as any)}
+              className="w-full px-4 py-3 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] text-[15px] text-[var(--foreground)] shadow-sm appearance-none"
+            >
+              {DIFFICULTY_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-muted)] text-[10px]">
+              ▼
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-end">
+          <Button
+            variant="secondary"
+            onClick={handleGenerateWords}
+            disabled={!topic.trim() || isGenerating}
+            className="h-[46px] px-6 !rounded-lg bg-white shadow-sm font-medium"
           >
-            <Box>
-              <Heading 
-                as="h1" 
-                size="2xl"
-                color="green.500"
-                display="flex"
-                alignItems="center"
-                gap={3}
-              >
-                <Flex align="center" gap={2}>
-                  <Text fontSize="4xl">📚</Text>
-                  <Text fontSize="3xl">🎓</Text>
-                </Flex>
-                Get New Words
-              </Heading>
-              <Text mt={2} color="gray.400" fontSize="lg">
-                Discover and learn new vocabulary words in your preferred context. Choose from existing contexts or create your own!
-              </Text>
-            </Box>
-          </Flex>
+            {isGenerating ? 'Generating...' : 'Generate words'}
+          </Button>
+        </div>
+      </div>
 
-          {/* Context Selection */}
-          <Card bg={cardBg} borderColor={borderColor} borderWidth="2px" borderRadius="xl" shadow="lg">
-            <CardBody>
-              <VStack spacing={6} align="stretch">
-                
-                {/* Existing List Contexts */}
-                {wordLists.filter(list => list.context).length > 0 && (
-                  <Box>
-                    <Text fontSize="lg" fontWeight="semibold" color="blue.400" mb={4}>
-                      📚 Your Existing Contexts
-                    </Text>
-                    <Wrap spacing={3}>
-                      {wordLists
-                        .filter(list => list.context)
-                        .map((list) => (
-                          <WrapItem key={list.id}>
-                            <Button
-                              variant={selectedContext === list.context ? "solid" : "outline"}
-                              colorScheme="blue"
-                              onClick={() => handleContextSelect(list.context!)}
-                              size="md"
-                              borderRadius="lg"
-                              _hover={{
-                                transform: 'translateY(-2px)',
-                                shadow: 'md'
-                              }}
-                              transition="all 0.2s"
-                            >
-                              <Text fontSize="sm" fontWeight="bold">
-                                {list.context}
-                              </Text>
-                            </Button>
-                          </WrapItem>
-                        ))}
-                    </Wrap>
-                  </Box>
-                )}
+      {generatedWords.length > 0 && (
+        <div className="pt-8 border-t border-[var(--border)]">
+          <div className="flex justify-between items-center mb-6">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)] flex items-center gap-2">
+              FOUND {generatedWords.length} WORDS FOR <span className="text-[var(--foreground)] ml-1">→ {topic}</span>
+            </div>
+            
+            <Button 
+              variant="secondary" 
+              onClick={() => openAddModal(generatedWords)}
+              className="!rounded-lg px-4 py-2 bg-[var(--surface-alt)] font-medium shadow-none border-transparent text-[var(--text-secondary)]"
+            >
+              <FaPlus className="text-[10px] mr-1.5" />
+              Add all to library
+            </Button>
+          </div>
 
-                <Divider />
-
-                {/* Custom Context Input */}
-                <Box>
-                  <FormControl>
-                    <FormLabel color="green.400" fontSize="lg" fontWeight="semibold">
-                      ✍️ Create Custom Context
-                    </FormLabel>
-                    <HStack spacing={3}>
-                      <Input
-                        value={customContext}
-                        onChange={(e) => {
-                          setCustomContext(e.target.value);
-                          setSelectedContext(e.target.value);
-                        }}
-                        placeholder="e.g., Space exploration, Medieval history, Cooking techniques..."
-                        size="lg"
-                        borderColor={selectedContext === customContext ? "green.400" : borderColor}
-                        borderWidth="2px"
-                        _focus={{
-                          borderColor: "green.400",
-                          boxShadow: "0 0 0 1px var(--chakra-colors-green-400)"
-                        }}
-                      />
-                      <Button
-                        leftIcon={<FaRandom />}
-                        onClick={handleGenerateRandomContext}
-                        colorScheme="purple"
-                        variant="outline"
-                        size="lg"
-                        isLoading={generatingContext}
-                        loadingText="Generating..."
-                        flexShrink={0}
-                        _hover={{
-                          transform: 'translateY(-2px)',
-                          bg: useColorModeValue('purple.50', 'purple.800'),
-                          borderColor: useColorModeValue('purple.400', 'purple.300')
-                        }}
-                        transition="all 0.2s"
-                      >
-                        AI Generate
-                      </Button>
-                    </HStack>
-                    <Text fontSize="sm" color="gray.500" mt={2}>
-                      Enter any learning context or topic you're interested in exploring
-                    </Text>
-                  </FormControl>
-                </Box>
-
-                <Divider />
-
-                {/* Difficulty Selection */}
-                <Box>
-                  <FormControl>
-                    <FormLabel color="purple.400" fontSize="lg" fontWeight="semibold">
-                      🎯 Choose Difficulty Level
-                    </FormLabel>
-                    <RadioGroup 
-                      value={selectedDifficulty} 
-                      onChange={(value) => setSelectedDifficulty(value as 'basic' | 'intermediate' | 'advanced')}
-                      colorScheme="purple"
-                    >
-                      <VStack align="start" spacing={3}>
-                        <Radio value="basic" size="lg">
-                          <VStack align="start" spacing={1}>
-                            <HStack>
-                              <Text fontWeight="medium">🌱 Basic</Text>
-                              <Badge colorScheme="green" variant="subtle">Beginner</Badge>
-                            </HStack>
-                            <Text fontSize="sm" color="gray.500">
-                              Common, everyday words that beginners should know
-                            </Text>
-                          </VStack>
-                        </Radio>
-                        <Radio value="intermediate" size="lg">
-                          <VStack align="start" spacing={1}>
-                            <HStack>
-                              <Text fontWeight="medium">🌳 Intermediate</Text>
-                              <Badge colorScheme="orange" variant="subtle">Developing</Badge>
-                            </HStack>
-                            <Text fontSize="sm" color="gray.500">
-                              More sophisticated words for developing learners
-                            </Text>
-                          </VStack>
-                        </Radio>
-                        <Radio value="advanced" size="lg">
-                          <VStack align="start" spacing={1}>
-                            <HStack>
-                              <Text fontWeight="medium">🦅 Advanced</Text>
-                              <Badge colorScheme="red" variant="subtle">Proficient</Badge>
-                            </HStack>
-                            <Text fontSize="sm" color="gray.500">
-                              Complex, nuanced words for proficient learners
-                            </Text>
-                          </VStack>
-                        </Radio>
-                      </VStack>
-                    </RadioGroup>
-                    <Text fontSize="sm" color="gray.500" mt={3}>
-                      AI will generate words you don't already have in similar contexts
-                    </Text>
-                  </FormControl>
-                </Box>
-
-                <Divider />
-
-                {/* Start Learning Button */}
-                <Box textAlign="center">
-                  <Text fontSize="md" color="gray.400" mb={4}>
-                    {selectedContext ? (
-                      <>
-                        Ready to learn new words in: <Text as="span" fontWeight="bold" color="blue.400">"{selectedContext}"</Text>
-                      </>
-                    ) : (
-                      'Select or enter a context to start learning'
+          <div className="border border-[var(--border)] rounded-xl bg-white overflow-hidden shadow-sm divide-y divide-[var(--border)]">
+            {generatedWords.map((word, i) => {
+              const isAdded = addedWords.has(word.word);
+              
+              return (
+                <div key={i} className="flex items-center gap-4 px-6 py-4 bg-white hover:bg-[var(--surface-alt)] transition-colors">
+                  <button className="text-[var(--text-muted)] hover:text-[var(--foreground)] transition-colors shrink-0">
+                    <FaVolumeUp className="text-sm" />
+                  </button>
+                  <div className="w-32 shrink-0">
+                    <span className="font-serif text-[17px] text-[var(--foreground)]">{word.word}</span>
+                  </div>
+                  <div className="flex-1 text-[14px] text-[var(--foreground)] line-clamp-2 leading-relaxed">
+                    {word.meaning}
+                  </div>
+                  <div className="w-28 shrink-0 flex justify-end">
+                    {word.pos && (
+                      <Pill tone="neutral" className="!px-3 py-1 font-normal text-[12px] capitalize !bg-transparent border-[var(--border-strong)]">
+                        {word.pos}
+                      </Pill>
                     )}
-                  </Text>
-                  
-                  <Button
-                    rightIcon={<FaArrowRight />}
-                    onClick={handleStartLearning}
-                    colorScheme="blue"
-                    size="xl"
-                    isDisabled={!selectedContext && !customContext.trim()}
-                    isLoading={startingSession}
-                    loadingText="Starting Session..."
-                    borderRadius="xl"
-                    px={12}
-                    py={6}
-                    fontSize="lg"
-                    fontWeight="bold"
-                    shadow="lg"
-                    _hover={{ 
-                      shadow: "xl", 
-                      transform: "translateY(-3px)"
-                    }}
-                    _active={{
-                      transform: "translateY(-1px)"
-                    }}
-                    transition="all 0.3s"
-                  >
-                    Start Learning New Words
-                  </Button>
-                </Box>
-              </VStack>
-            </CardBody>
-          </Card>
-        </VStack>
-      </Container>
-    </Box>
+                  </div>
+                  <div className="shrink-0 ml-4">
+                    {isAdded ? (
+                      <div className="w-8 h-8 rounded-full flex items-center justify-center bg-green-50 text-green-600">
+                        <FaCheck className="text-xs" />
+                      </div>
+                    ) : (
+                      <button 
+                        onClick={() => openAddModal([word])}
+                        className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--foreground)] hover:border-[var(--border-strong)] transition-all bg-white"
+                        title="Add to library"
+                      >
+                        <FaPlus className="text-[10px]" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <Modal isOpen={isOpen} onClose={onClose} size="md" title="Add to library">
+        <div className="p-6">
+          <div className="space-y-4 text-[15px] text-[var(--foreground)]">
+            <p className="text-[var(--text-secondary)] mb-6">
+              We'll create a new list for {wordsToAdd.length === 1 ? 'this word' : `these ${wordsToAdd.length} words`}. You can review them in your library later.
+            </p>
+            <div className="space-y-2">
+              <label className="block text-[13px] font-medium text-[var(--foreground)]">
+                List name
+              </label>
+              <input
+                value={listName}
+                onChange={(e) => setListName(e.target.value)}
+                className="w-full px-4 py-3 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] text-[15px] text-[var(--foreground)] shadow-sm"
+              />
+            </div>
+          </div>
+          
+          <div className="flex justify-end gap-3 pt-8">
+            <Button variant="ghost" onClick={onClose} className="font-medium text-[var(--text-secondary)]">
+              Cancel
+            </Button>
+            <Button 
+              variant="secondary" 
+              onClick={handleAddToList} 
+              disabled={isAdding || !listName.trim()} 
+              className="!bg-[var(--surface-alt)] !border-transparent text-[var(--foreground)] shadow-none font-medium"
+            >
+              {isAdding ? 'Adding...' : 'Add words'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
   );
 };

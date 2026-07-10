@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Surfaces */
+    --background: #FBF8F3;        /* warm paper white — page background */
+    --surface: #FFFFFF;           /* pure white — cards, inputs */
+    --surface-alt: #F5F0E8;       /* subtle cream — alt rows, hovers */
+
+    /* Text */
+    --foreground: #1F1B16;        /* warm near-black — body text */
+    --text-secondary: #6B6359;    /* warm gray — secondary text */
+    --text-muted: #9A9089;        /* lighter warm gray — captions, eyebrows */
+
+    /* Borders */
+    --border: #E8E0D2;            /* warm beige hairline */
+    --border-strong: #D4C9B5;     /* warmer beige for emphasis */
+    --input: #E8E0D2;
+    --ring: #2D5F4C;
+
+    /* Brand — single forest-green accent, used sparingly */
+    --primary: #2D5F4C;
+    --primary-foreground: #FFFFFF;
+    --primary-hover: #234B3C;     /* darker green for hover */
+    --accent: #2D5F4C;
+    --accent-foreground: #FFFFFF;
+    --accent-soft: #E8F0EC;       /* very pale green for active states, soft fills */
+
+    /* Status */
+    --destructive: #A93D2E;       /* muted brick red — errors, lost lives */
+    --warm-amber: #B87333;        /* for "growing" progress state */
+
+    /* Status surfaces (very pale tints) */
+    --danger-soft: #FAEAE7;
+    --amber-soft: #FAF1E6;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: 'Inter', sans-serif;
+  }
+}
+
+/* Custom scrollbar for webkit */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}

@@ -11,7 +11,7 @@ export const examplesAgent = new Agent({
   name: 'Examples Agent',
   instructions: promptContent,
   // outputType: ExamplesResult,
-  model: 'llama-3.3-70b-versatile',
+  model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.7,
     maxTokens: 800

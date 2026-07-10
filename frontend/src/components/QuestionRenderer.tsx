@@ -1,17 +1,4 @@
-import { 
-  Box, 
-  Text,
-  VStack,
-  HStack,
-  Button,
-  Alert,
-  AlertIcon,
-  useColorModeValue,
-  Collapse
-} from '@chakra-ui/react';
-import { motion } from 'framer-motion';
-import { useState, useEffect } from 'react';
-import { FaLightbulb } from 'react-icons/fa';
+import React, { useState, useEffect } from 'react';
 import { Exercise, Question } from '../types';
 import { 
   MultipleChoiceQuestion,
@@ -20,8 +7,7 @@ import {
   SentenceCompletionQuestion,
   MatchingQuestion
 } from './questions';
-
-const MotionBox = motion(Box);
+import { FaLightbulb } from 'react-icons/fa';
 
 interface QuestionRendererProps {
   question: Exercise | Question;
@@ -40,15 +26,9 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 }) => {
   const [showHint, setShowHint] = useState(false);
   
-  // Reset hint state when question changes
   useEffect(() => {
     setShowHint(false);
-  }, [question.word, question.question]); // Reset when question changes
-  
-  const hintBg = useColorModeValue('blue.50', 'blue.900');
-  const hintColor = useColorModeValue('blue.700', 'blue.200');
-  const feedbackBg = useColorModeValue('green.50', 'green.900');
-  const feedbackColor = useColorModeValue('green.700', 'green.200');
+  }, [question.word, question.question]);
 
   const renderQuestionComponent = () => {
     switch (question.type) {
@@ -108,63 +88,38 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   };
 
   return (
-    <MotionBox
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
-      <VStack spacing={4} align="stretch">
-        {/* Question */}
-        <Text 
-          fontSize={{ base: 'xl', md: '2xl' }}
-          textAlign="center"
-          fontWeight="bold"
-          bgGradient="linear(to-r, blue.200, purple.200)"
-          bgClip="text"
-        >
+    <div className="space-y-10">
+      <div className="text-center">
+        <h2 className="text-[28px] md:text-[34px] font-serif tracking-tight text-[var(--foreground)] leading-tight mb-4">
           {question.question}
-        </Text>
-
-        {/* Hint Button */}
+        </h2>
+        
         {question.hint && !isAnswered && (
-          <HStack justify="center">
-            <Button
-              leftIcon={<FaLightbulb />}
-              variant="outline"
-              colorScheme="blue"
-              size="sm"
-              onClick={() => setShowHint(!showHint)}
-            >
-              {showHint ? 'Hide Hint' : 'Show Hint'}
-            </Button>
-          </HStack>
+          <button
+            onClick={() => setShowHint(!showHint)}
+            className="inline-flex items-center gap-2 px-3 py-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--foreground)] bg-white border border-[var(--border)] rounded-full shadow-sm transition-colors"
+          >
+            <FaLightbulb className="text-[var(--text-muted)] text-[11px]" />
+            {showHint ? 'Hide hint' : 'Show a hint'}
+          </button>
         )}
-
-        {/* Hint Display */}
-        {question.hint && !isAnswered && (
-          <Collapse in={showHint} animateOpacity>
-            <Alert status="info" borderRadius="lg" bg={hintBg}>
-              <AlertIcon />
-              <Text color={hintColor} fontSize="sm">
-                💡 {question.hint}
-              </Text>
-            </Alert>
-          </Collapse>
+        
+        {question.hint && !isAnswered && showHint && (
+          <div className="mt-4 max-w-sm mx-auto p-4 bg-[var(--surface-alt)] border border-[var(--border)] rounded-xl text-[var(--foreground)] text-[14px]">
+            {question.hint}
+          </div>
         )}
+      </div>
 
-        {/* Question Component */}
+      <div className="max-w-2xl mx-auto">
         {renderQuestionComponent()}
+      </div>
 
-        {/* Feedback Display */}
-        {question.feedback && isAnswered && isCorrect && (
-          <Alert status="success" borderRadius="lg" bg={feedbackBg}>
-            <AlertIcon />
-            <Text color={feedbackColor} fontSize="sm">
-              🎉 {question.feedback}
-            </Text>
-          </Alert>
-        )}
-      </VStack>
-    </MotionBox>
+      {question.feedback && isAnswered && isCorrect && (
+        <div className="p-4 bg-[var(--surface-alt)] border border-[var(--border)] rounded-xl text-[var(--foreground)] text-sm max-w-2xl mx-auto">
+          {question.feedback}
+        </div>
+      )}
+    </div>
   );
 };

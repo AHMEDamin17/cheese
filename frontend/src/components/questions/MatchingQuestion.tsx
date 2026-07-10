@@ -1,13 +1,4 @@
-import { 
-  Text, 
-  Button, 
-  VStack, 
-  Box,
-  Stack,
-  Grid,
-  GridItem
-} from '@chakra-ui/react';
-import { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Exercise, Question } from '../../types';
 
 interface MatchingQuestionProps {
@@ -27,7 +18,6 @@ export const MatchingQuestion: React.FC<MatchingQuestionProps> = ({
   const [matchingAnswers, setMatchingAnswers] = useState<Record<string, string>>({});
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
 
-  // Shuffle function for randomizing arrays
   const shuffleArray = <T,>(array: T[]): T[] => {
     const shuffled = [...array];
     for (let i = shuffled.length - 1; i > 0; i--) {
@@ -37,19 +27,17 @@ export const MatchingQuestion: React.FC<MatchingQuestionProps> = ({
     return shuffled;
   };
 
-  // Clean function to remove labels like A., B., 1., 2., etc. from text
   const cleanText = (text: string): string => {
     return text
-      .replace(/^[A-Za-z]\.\s*/, '') // Remove A., B., C., etc. at the beginning
-      .replace(/^[0-9]+\.\s*/, '') // Remove 1., 2., 3., etc. at the beginning
-      .replace(/^\([A-Za-z]\)\s*/, '') // Remove (A), (B), (C), etc. at the beginning
-      .replace(/^\([0-9]+\)\s*/, '') // Remove (1), (2), (3), etc. at the beginning
-      .replace(/^[A-Za-z]\)\s*/, '') // Remove A), B), C), etc. at the beginning
-      .replace(/^[0-9]+\)\s*/, '') // Remove 1), 2), 3), etc. at the beginning
+      .replace(/^[A-Za-z]\.\s*/, '')
+      .replace(/^[0-9]+\.\s*/, '')
+      .replace(/^\([A-Za-z]\)\s*/, '')
+      .replace(/^\([0-9]+\)\s*/, '')
+      .replace(/^[A-Za-z]\)\s*/, '')
+      .replace(/^[0-9]+\)\s*/, '')
       .trim();
   };
 
-  // Memoize shuffled arrays to prevent re-shuffling on every render
   const { shuffledWords, shuffledDefinitions } = useMemo(() => {
     if (!question.pairs || question.pairs.length === 0) {
       return { shuffledWords: [], shuffledDefinitions: [] };
@@ -64,9 +52,8 @@ export const MatchingQuestion: React.FC<MatchingQuestionProps> = ({
     };
   }, [question.pairs]);
 
-  // Reset local state when selectedAnswer changes (new question)
   useEffect(() => {
-    setSelectedWord(null); // Reset selected word
+    setSelectedWord(null);
     if (!selectedAnswer) {
       setMatchingAnswers({});
     } else {
@@ -82,18 +69,15 @@ export const MatchingQuestion: React.FC<MatchingQuestionProps> = ({
   const handleMatchingChange = (word: string, definition: string) => {
     const newAnswers = { ...matchingAnswers };
     
-    // Remove any existing mapping for this definition
     Object.keys(newAnswers).forEach(key => {
       if (newAnswers[key] === definition) {
         delete newAnswers[key];
       }
     });
     
-    // Add new mapping
     newAnswers[word] = definition;
     setMatchingAnswers(newAnswers);
     
-    // Convert to string format for parent component
     const answerString = Object.entries(newAnswers)
       .map(([w, d]) => `${w}:${d}`)
       .join('|');
@@ -101,118 +85,124 @@ export const MatchingQuestion: React.FC<MatchingQuestionProps> = ({
   };
 
   if (!question.pairs || question.pairs.length === 0) {
-    return <Text>No matching pairs available</Text>;
+    return <p>No matching pairs available</p>;
   }
 
   return (
-    <VStack spacing={4} align="stretch">
-      <Text fontSize="lg" textAlign="center" mb={4}>
-        Match each word with its definition:
-      </Text>
-      <Text fontSize="sm" color="gray.400" textAlign="center">
-        Step 1: Click a word. Step 2: Click its matching definition.
-      </Text>
+    <div className="space-y-6">
+      <div className="text-center">
+        <p className="text-lg text-[var(--foreground)] font-medium mb-1">Match each word with its definition:</p>
+        <p className="text-sm text-[var(--text-secondary)]">Step 1: Click a word. Step 2: Click its matching definition.</p>
+      </div>
       
-      <Grid templateColumns="1fr 1fr" gap={6}>
-        <GridItem>
-          <Text fontWeight="bold" mb={3} color="blue.300">Words:</Text>
-          <Stack spacing={2}>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <p className="font-bold mb-3 text-[var(--accent)] uppercase tracking-wider text-sm">Words</p>
+          <div className="space-y-2">
             {shuffledWords.map((word) => {
               const isSelected = selectedWord === word;
               const isMatched = matchingAnswers[word];
+              
+              let btnClass = "w-full p-4 rounded-xl border-2 transition-all text-center text-lg font-serif font-medium ";
+              
+              if (isMatched) {
+                btnClass += "bg-green-500 border-green-600 text-white cursor-default";
+              } else if (isSelected) {
+                btnClass += "bg-[var(--accent)] border-[var(--accent)] text-white shadow-md";
+              } else {
+                btnClass += "bg-[var(--surface)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--accent)] cursor-pointer";
+              }
+              
+              if (isAnswered && !isMatched) {
+                btnClass += " opacity-50 cursor-not-allowed hover:border-[var(--border)]";
+              }
+
               return (
-                <Button
+                <button
                   key={word}
-                  variant={isSelected ? "solid" : "outline"}
-                  size="md"
-                  p={3}
-                  bg={isMatched ? 'green.600' : isSelected ? 'blue.600' : 'slate.700'}
-                  borderColor={isMatched ? 'green.500' : isSelected ? 'blue.500' : 'slate.600'}
-                  color="white"
-                  fontSize="md"
-                  textAlign="center"
+                  className={btnClass}
                   onClick={() => {
                     if (!isAnswered && !isMatched) {
                       setSelectedWord(isSelected ? null : word);
                     }
                   }}
-                  isDisabled={isAnswered || !!isMatched}
-                  _hover={{
-                    bg: isAnswered || isMatched ? undefined : isSelected ? "blue.500" : "slate.600"
-                  }}
-                  cursor={isAnswered || isMatched ? "default" : "pointer"}
+                  disabled={isAnswered || !!isMatched}
                 >
                   {word}
                   {isMatched && " ✓"}
-                </Button>
+                </button>
               );
             })}
-          </Stack>
-        </GridItem>
+          </div>
+        </div>
         
-        <GridItem>
-          <Text fontWeight="bold" mb={3} color="green.300">Definitions:</Text>
-          <Stack spacing={2}>
+        <div>
+          <p className="font-bold mb-3 text-green-600 uppercase tracking-wider text-sm">Definitions</p>
+          <div className="space-y-2">
             {shuffledDefinitions.map((definition) => {
               const isMatched = Object.values(matchingAnswers).includes(definition);
               const matchedWord = Object.keys(matchingAnswers).find(key => matchingAnswers[key] === definition);
               
+              let btnClass = "w-full p-4 rounded-xl border-2 transition-all text-left text-sm ";
+              
+              if (isMatched) {
+                btnClass += "bg-green-50 border-green-200 text-green-800 cursor-default";
+              } else {
+                btnClass += "bg-[var(--surface-alt)] border-[var(--border)] text-[var(--text-secondary)] ";
+                if (selectedWord && !isAnswered) {
+                  btnClass += "hover:border-green-400 hover:bg-green-50 cursor-pointer";
+                } else {
+                  btnClass += "cursor-not-allowed";
+                }
+              }
+
               return (
-                <Button
+                <button
                   key={definition}
-                  variant="outline"
-                  size="md"
-                  p={3}
-                  whiteSpace="normal"
-                  height="auto"
-                  bg={isMatched ? 'green.600' : 'slate.700'}
-                  borderColor={isMatched ? 'green.500' : 'slate.600'}
-                  color="white"
+                  className={btnClass}
                   onClick={() => {
                     if (selectedWord && !isAnswered && !isMatched) {
                       handleMatchingChange(selectedWord, definition);
                       setSelectedWord(null);
                     }
                   }}
-                  isDisabled={isAnswered || isMatched || !selectedWord}
-                  _hover={{
-                    bg: isAnswered || isMatched || !selectedWord ? undefined : "slate.600"
-                  }}
-                  cursor={isAnswered || isMatched || !selectedWord ? "default" : "pointer"}
+                  disabled={isAnswered || isMatched || !selectedWord}
                 >
-                  <VStack spacing={1} align="stretch">
-                    <Text fontSize="sm">{definition}</Text>
+                  <div className="flex flex-col gap-1">
+                    <span>{definition}</span>
                     {isMatched && matchedWord && (
-                      <Text fontSize="xs" color="green.200">
+                      <span className="text-xs font-bold text-green-600">
                         ✓ Matched with: {matchedWord}
-                      </Text>
+                      </span>
                     )}
-                  </VStack>
-                </Button>
+                  </div>
+                </button>
               );
             })}
-          </Stack>
-        </GridItem>
-      </Grid>
+          </div>
+        </div>
+      </div>
       
       {selectedWord && (
-        <Box p={3} bg="blue.800" borderRadius="md" textAlign="center">
-          <Text color="blue.200">
-            Selected: <strong>{selectedWord}</strong> - Now click its definition →
-          </Text>
-        </Box>
+        <div className="p-4 bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] rounded-xl text-center font-medium shadow-sm">
+          Selected: <strong className="font-serif">{selectedWord}</strong> - Now click its definition →
+        </div>
       )}
       
       {isAnswered && (
-        <Box mt={4} p={4} bg="slate.800" borderRadius="md">
-          <Text fontWeight="bold" mb={2}>Correct matches:</Text>
-          {question.pairs?.map((pair, idx) => (
-            <Text key={idx} fontSize="sm" color="green.300">
-              {pair.word} → {pair.definition}
-            </Text>
-          ))}
-        </Box>
+        <div className="mt-6 p-6 bg-[var(--surface-alt)] border border-[var(--border)] rounded-xl">
+          <p className="font-bold mb-3 text-[var(--text-secondary)] uppercase tracking-wider text-sm">Correct matches</p>
+          <div className="space-y-2">
+            {question.pairs?.map((pair, idx) => (
+              <div key={idx} className="flex flex-col sm:flex-row gap-2 sm:gap-4 p-3 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-sm">
+                <span className="font-bold font-serif text-[var(--foreground)] sm:w-1/3 shrink-0">{pair.word}</span>
+                <span className="text-[var(--text-secondary)] hidden sm:inline">→</span>
+                <span className="text-[var(--text-secondary)]">{pair.definition}</span>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
-    </VStack>
+    </div>
   );
 };

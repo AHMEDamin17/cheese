@@ -82,7 +82,7 @@ router.post('/submit', validate(submitDescriptionSchema), async (req, res) => {
   }
 });
 
-router.post('/add-words', validate(addWordsSchema), async (req, res) => {
+router.post('/add-words', validate(addWordsSchema), async (req, res, next) => {
   try {
     const { exerciseId, listId, selectedWords, createNewList } = req.body;
     const userId = getUserId(req);
@@ -96,30 +96,32 @@ router.post('/add-words', validate(addWordsSchema), async (req, res) => {
       targetList = await WordList.create({
         name: `📸 ${contextName}`,
         description: `Vocabulary discovered through image description: ${exercise.context}`,
-        context: exercise.context
+        context: exercise.context,
+        userId
       });
     } else {
-      targetList = await WordList.findById(listId);
+      targetList = await WordList.findOne({ _id: listId, userId });
       if (!targetList) return res.status(404).json({ error: 'Word list not found' });
     }
 
     const addedWords = [];
     for (const { word, meaning } of selectedWords) {
-      const existingWord = await Word.findOne({ value: word, 'ownedByLists.listId': targetList._id });
+      const normalizedWord = word.toLowerCase().trim();
+      const existingWord = await Word.findOne({ value: normalizedWord, 'ownedByLists.listId': targetList._id });
       
       if (!existingWord) {
-        let wordDoc = await Word.findOne({ value: word });
+        let wordDoc = await Word.findOne({ value: normalizedWord });
         
         if (wordDoc) {
           wordDoc.ownedByLists.push({ listId: targetList._id, meaning, learnedPoint: 0 });
           await wordDoc.save();
         } else {
           await Word.create({
-            value: word,
+            value: normalizedWord,
             ownedByLists: [{ listId: targetList._id, meaning, learnedPoint: 0 }]
           });
         }
-        addedWords.push({ word, meaning });
+        addedWords.push({ word: normalizedWord, meaning });
       }
     }
 
@@ -133,8 +135,7 @@ router.post('/add-words', validate(addWordsSchema), async (req, res) => {
       createdNewList: !!createNewList
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to add words to list';
-    res.status(400).json({ error: message });
+    next(error);
   }
 });
 
@@ -159,9 +160,9 @@ router.get('/history', validate(historyQuerySchema), async (req, res) => {
 
 router.get('/context-suggestions', async (req: Request, res: Response) => {
   try {
-    const suggestions = await Promise.all(
-      Array(5).fill(null).map(() => imageDescriptionAgentService.generateContext())
-    );
+    // Return 5 random static topics to avoid exhausting API rate limits
+    // on UI elements that are merely suggestions.
+    const suggestions = imageDescriptionAgentService.getRandomTopics(5);
     res.json({ suggestions });
   } catch (error) {
     console.error('Context suggestions error:', error);

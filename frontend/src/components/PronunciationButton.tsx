@@ -1,9 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import {
-  IconButton,
-  Tooltip,
-  useColorModeValue,
-} from '@chakra-ui/react';
 import { FaVolumeUp, FaPause } from 'react-icons/fa';
 
 export interface PronunciationButtonProps {
@@ -38,12 +33,12 @@ export interface PronunciationButtonProps {
 }
 
 export const PronunciationButton: React.FC<PronunciationButtonProps> = ({
-  text,
+  text = '',
   type = 'general',
   language,
-  context,
+  context: _context,
   size = 'md',
-  minimal = true,
+  minimal: _minimal = true,
   tooltipText,
   speed = 1.0,
   variant = 'ghost',
@@ -54,10 +49,7 @@ export const PronunciationButton: React.FC<PronunciationButtonProps> = ({
   icon,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
-  
-  // Theme colors
-  const iconColor = useColorModeValue('gray.600', 'gray.400');
-  const accentColor = useColorModeValue('blue.500', 'blue.400');
+  const [isHovered, setIsHovered] = useState(false);
 
   useEffect(() => {
     // Reset playing state if text changes
@@ -70,7 +62,7 @@ export const PronunciationButton: React.FC<PronunciationButtonProps> = ({
   const defaultTooltip = `Listen to pronunciation${type === 'word' ? ` of "${text}"` : ''}${language ? ` in ${language.toUpperCase()}` : ''}`;
 
   const handleClick = () => {
-    if (disabled || !text.trim()) return;
+    if (disabled || !text || !text.trim()) return;
 
     if (isPlaying) {
       window.speechSynthesis.cancel();
@@ -100,37 +92,42 @@ export const PronunciationButton: React.FC<PronunciationButtonProps> = ({
     };
 
     window.speechSynthesis.cancel(); // Stop anything else currently playing
-    window.speechSynthesis.speak(utterance);
+    setTimeout(() => {
+      window.speechSynthesis.speak(utterance);
+    }, 50);
+  };
+
+  const sizeClasses = {
+    sm: 'w-8 h-8 text-xs',
+    md: 'w-10 h-10 text-sm',
+    lg: 'w-12 h-12 text-base'
   };
 
   return (
-    <Tooltip label={tooltipText || defaultTooltip} hasArrow placement="top">
-      <IconButton
+    <div className="relative inline-flex flex-col items-center group">
+      <button
         aria-label={`Play pronunciation of ${text}`}
-        icon={
-          isPlaying ? (
-            <FaPause />
-          ) : (
-            icon || <FaVolumeUp />
-          )
-        }
-        size={size}
-        variant={variant}
-        colorScheme={colorScheme}
-        color={iconColor}
         onClick={handleClick}
-        isDisabled={disabled}
-        _hover={{
-          bg: useColorModeValue(`${colorScheme}.50`, `${colorScheme}.900`),
-          color: accentColor,
-          transform: 'scale(1.05)',
-        }}
-        _active={{
-          transform: 'scale(0.95)',
-        }}
-        transition="all 0.2s"
-      />
-    </Tooltip>
+        disabled={disabled}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        className={`flex items-center justify-center rounded-full transition-all duration-200 
+          ${sizeClasses[size]} 
+          ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105 active:scale-95'}
+          ${variant === 'solid' ? 'bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90' : 
+            variant === 'outline' ? 'border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)]/10' : 
+            'text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/10'}`}
+      >
+        {isPlaying ? <FaPause /> : (icon || <FaVolumeUp />)}
+      </button>
+      
+      {isHovered && !disabled && (
+        <div className="absolute bottom-full mb-2 px-2 py-1 bg-gray-800 text-white text-xs rounded shadow-sm whitespace-nowrap z-10 pointer-events-none">
+          {tooltipText || defaultTooltip}
+          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 border-[4px] border-transparent border-t-gray-800"></div>
+        </div>
+      )}
+    </div>
   );
 };
 

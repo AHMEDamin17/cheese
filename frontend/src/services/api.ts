@@ -1,14 +1,23 @@
 import axios from 'axios';
-import { WordList, Word, Exercise, Question, Template, WordDetail, SentenceExample, UserPreferences, ExerciseTypePreferences, ImageDescriptionAnalysis, DescriptionExercise, VocabularyWordsResponse, WordDetailsResponse } from '../types';
+import { WordList, Word, Exercise, Question, Template, WordDetail, SentenceExample, UserPreferences, ExerciseTypePreferences, ImageDescriptionAnalysis, DescriptionExercise, VocabularyWordsResponse, WordDetailsResponse, LightReading } from '../types';
 
 // Generate or retrieve user ID
 const getUserId = () => {
-  let userId = localStorage.getItem('wordpecker-user-id');
-  if (!userId) {
-    userId = 'user_' + Math.random().toString(36).substr(2, 9);
-    localStorage.setItem('wordpecker-user-id', userId);
+  try {
+    let userId = localStorage.getItem('wordpecker-user-id');
+    if (!userId) {
+      userId = 'user_' + Math.random().toString(36).substring(2, 11);
+      localStorage.setItem('wordpecker-user-id', userId);
+    }
+    return userId;
+  } catch (e) {
+    console.warn('LocalStorage is not accessible. Using session fallback user ID.', e);
+    const tempKey = 'wordpecker-temp-user-id';
+    if (!(window as any)[tempKey]) {
+      (window as any)[tempKey] = 'user_temp_' + Math.random().toString(36).substring(2, 11);
+    }
+    return (window as any)[tempKey];
   }
-  return userId;
 };
 
 const api = axios.create({
@@ -230,18 +239,8 @@ export const apiService = {
   }> => api.get('/api/audio/voices', { params: { language } }),
 
   // Light Reading
-  generateLightReading: (listId: string, level: 'beginner' | 'intermediate' | 'advanced'): ApiResponse<{
-    title: string;
-    content: string;
-    word_count: number;
-    reading_time_minutes: number;
-    highlighted_words: Array<{ word: string; definition: string; position: number }>;
-    list_name: string;
-    list_context?: string;
-    level: string;
-    words_included: number;
-    total_words_in_list: number;
-  }> => api.post(`/api/lists/${listId}/light-reading`, { level }),
+  generateLightReading: (listId: string, level: 'beginner' | 'intermediate' | 'advanced'): ApiResponse<LightReading> => 
+    api.post(`/api/lists/${listId}/light-reading`, { level }),
 
   // Voice Agent
   createVoiceSession: (listId: string): ApiResponse<{

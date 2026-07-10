@@ -7,7 +7,7 @@ const schemas = {
   "examples-agent": `{"examples": [{"sentence": "string", "translation": "string", "explanation": "string"}]}`,
   "similar-words-agent": `{"similarWords": [{"word": "string", "meaning": "string", "nuance": "string"}]}`,
   "reading-agent": `{"title": "string", "passage": "string", "translation": "string", "wordCount": 123, "difficulty": "string"}`,
-  "vocabulary-agent": `{"words": [{"value": "string", "meaning": "string", "exampleSentence": "string"}]}`,
+  "vocabulary-agent": `{"words": [{"word": "string", "meaning": "string", "example": "string", "difficulty_level": "basic|intermediate|advanced", "context": "string"}]}`,
   "exercise-agent": `{"exercises": [{"word": "string", "type": "multiple_choice", "question": "string", "options": ["string"], "correctAnswer": "string", "explanation": "string"}]}`
 };
 

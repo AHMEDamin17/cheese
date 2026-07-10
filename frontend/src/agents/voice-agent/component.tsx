@@ -1,29 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  Box,
-  Button,
-  VStack,
-  HStack,
-  Text,
-  Card,
-  CardBody,
-  Badge,
-  IconButton,
-  Input,
-  Alert,
-  AlertIcon,
-  AlertDescription,
-  Spinner,
-  useColorModeValue,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  Tooltip,
-} from '@chakra-ui/react';
 import { 
   FaMicrophone, 
   FaMicrophoneSlash, 
@@ -32,101 +7,74 @@ import {
   FaPaperPlane,
   FaRobot,
   FaUser,
-  FaVolumeUp
+  FaVolumeUp,
+  FaInfoCircle
 } from 'react-icons/fa';
 import { useVoiceAgent } from './hooks';
 import { VoiceAgentStatus, ConversationMessage, VoiceAgentProps } from './types';
+import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/Button';
 
 const StatusIndicator: React.FC<{ status: VoiceAgentStatus }> = ({ status }) => {
   const getStatusConfig = (status: VoiceAgentStatus) => {
     switch (status) {
       case 'idle':
-        return { color: 'gray', text: 'Ready to start', icon: <FaMicrophone /> };
+        return { bg: 'bg-gray-100 text-gray-700', text: 'Ready to start', icon: <FaMicrophone /> };
       case 'connecting':
-        return { color: 'yellow', text: 'Connecting...', icon: <Spinner size="sm" /> };
+        return { bg: 'bg-yellow-100 text-yellow-700', text: 'Connecting...', icon: <div className="w-3 h-3 border-2 border-yellow-500 border-t-transparent rounded-full animate-spin" /> };
       case 'connected':
-        return { color: 'green', text: 'Connected', icon: <FaVolumeUp /> };
+        return { bg: 'bg-green-100 text-green-700', text: 'Connected', icon: <FaVolumeUp /> };
       case 'listening':
-        return { color: 'blue', text: 'Listening...', icon: <FaMicrophone /> };
+        return { bg: 'bg-blue-100 text-blue-700', text: 'Listening...', icon: <FaMicrophone /> };
       case 'speaking':
-        return { color: 'purple', text: 'Speaking', icon: <FaVolumeUp /> };
+        return { bg: 'bg-purple-100 text-purple-700', text: 'Speaking', icon: <FaVolumeUp /> };
       case 'processing':
-        return { color: 'orange', text: 'Processing...', icon: <Spinner size="sm" /> };
+        return { bg: 'bg-orange-100 text-orange-700', text: 'Processing...', icon: <div className="w-3 h-3 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" /> };
       case 'error':
-        return { color: 'red', text: 'Error', icon: <FaMicrophoneSlash /> };
+        return { bg: 'bg-red-100 text-red-700', text: 'Error', icon: <FaMicrophoneSlash /> };
       case 'disconnecting':
-        return { color: 'gray', text: 'Disconnecting...', icon: <Spinner size="sm" /> };
+        return { bg: 'bg-gray-100 text-gray-700', text: 'Disconnecting...', icon: <div className="w-3 h-3 border-2 border-gray-500 border-t-transparent rounded-full animate-spin" /> };
       default:
-        return { color: 'gray', text: 'Unknown', icon: <FaMicrophone /> };
+        return { bg: 'bg-gray-100 text-gray-700', text: 'Unknown', icon: <FaMicrophone /> };
     }
   };
 
   const config = getStatusConfig(status);
 
   return (
-    <Badge colorScheme={config.color} variant="solid" fontSize="sm" px={3} py={1}>
-      <HStack spacing={2}>
-        {config.icon}
-        <Text>{config.text}</Text>
-      </HStack>
-    </Badge>
+    <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider ${config.bg}`}>
+      {config.icon}
+      <span>{config.text}</span>
+    </div>
   );
 };
 
 const MessageBubble: React.FC<{ message: ConversationMessage }> = ({ message }) => {
   const isUser = message.type === 'user';
-  const bgColor = useColorModeValue(
-    isUser ? 'blue.500' : 'gray.100',
-    isUser ? 'blue.600' : 'gray.700'
-  );
-  const textColor = useColorModeValue(
-    isUser ? 'white' : 'gray.800',
-    isUser ? 'white' : 'gray.200'
-  );
-
+  
   return (
-    <HStack spacing={3} align="flex-start" w="full" justify={isUser ? 'flex-end' : 'flex-start'}>
+    <div className={`flex items-start gap-3 w-full ${isUser ? 'justify-end' : 'justify-start'}`}>
       {!isUser && (
-        <Box
-          bg="green.500"
-          borderRadius="full"
-          p={2}
-          color="white"
-          flexShrink={0}
-        >
+        <div className="flex-shrink-0 w-8 h-8 rounded-full bg-green-500 text-white flex items-center justify-center shadow-sm">
           <FaRobot size={14} />
-        </Box>
+        </div>
       )}
       
-      <Box
-        bg={bgColor}
-        color={textColor}
-        px={4}
-        py={3}
-        borderRadius="lg"
-        maxW="70%"
-        wordBreak="break-word"
-      >
-        <Text fontSize="sm" lineHeight="1.4">
+      <div className={`max-w-[75%] px-4 py-3 rounded-2xl ${isUser ? 'bg-blue-500 text-white rounded-tr-sm' : 'bg-[var(--surface-alt)] border border-[var(--border)] text-[var(--foreground)] rounded-tl-sm shadow-sm'}`}>
+        <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
           {message.content}
-        </Text>
-        <Text fontSize="xs" opacity={0.7} mt={1}>
-          {message.timestamp.toLocaleTimeString()}
-        </Text>
-      </Box>
+        </p>
+        <div className={`text-[11px] mt-1.5 ${isUser ? 'text-blue-100' : 'text-[var(--text-muted)]'}`}>
+          {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </div>
+      </div>
 
       {isUser && (
-        <Box
-          bg="blue.500"
-          borderRadius="full"
-          p={2}
-          color="white"
-          flexShrink={0}
-        >
+        <div className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center shadow-sm">
           <FaUser size={14} />
-        </Box>
+        </div>
       )}
-    </HStack>
+    </div>
   );
 };
 
@@ -146,8 +94,6 @@ export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose 
 
   const [textInput, setTextInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const cardBg = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.600');
 
   // Auto-scroll to bottom of conversation
   useEffect(() => {
@@ -185,7 +131,7 @@ export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose 
     }
   };
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
+  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
@@ -194,152 +140,128 @@ export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose 
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="xl">
-      <ModalOverlay />
-      <ModalContent maxH="80vh">
-        <ModalHeader>
-          <HStack justify="space-between" align="center">
-            <VStack align="flex-start" spacing={1}>
-              <Text fontSize="lg" fontWeight="bold">
-                Voice Learning Assistant
-              </Text>
-              <Text fontSize="sm" color="gray.500">
-                {config.listName}
-              </Text>
-            </VStack>
-            <StatusIndicator status={status} />
-          </HStack>
-        </ModalHeader>
-        <ModalCloseButton />
+      <div className="flex flex-col h-[80vh] max-h-[800px] overflow-hidden">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-[var(--border)] flex justify-between items-center bg-[var(--surface-alt)]">
+          <div>
+            <h2 className="font-serif text-[20px] font-bold text-[var(--foreground)] tracking-tight">Voice Learning Assistant</h2>
+            <p className="text-[13px] text-[var(--text-secondary)] font-medium mt-0.5">{config.listName}</p>
+          </div>
+          <StatusIndicator status={status} />
+        </div>
 
-        <ModalBody px={6} py={0}>
-          <VStack spacing={4} h="50vh">
-            {/* Error Display */}
-            {error && (
-              <Alert status="error" borderRadius="md">
-                <AlertIcon />
-                <AlertDescription flex={1}>{error}</AlertDescription>
-                <Button size="sm" onClick={clearError}>
-                  Dismiss
-                </Button>
-              </Alert>
+        {/* Body */}
+        <div className="flex-1 flex flex-col p-6 overflow-hidden bg-white">
+          {/* Error Display */}
+          {error && (
+            <div className="mb-4 flex items-start gap-3 p-3 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm">
+              <FaInfoCircle className="mt-0.5 flex-shrink-0" />
+              <p className="flex-1 font-medium">{error}</p>
+              <button onClick={clearError} className="px-2 py-0.5 text-xs bg-red-100 hover:bg-red-200 rounded font-bold transition-colors">
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {/* Conversation Display */}
+          <div className="flex-1 overflow-y-auto mb-4 border border-[var(--border)] rounded-xl bg-gray-50/50 p-4 custom-scrollbar">
+            {conversation.length === 0 && (status === 'idle' || status === 'connected') && (
+              <div className="flex flex-col items-center justify-center h-full text-[var(--text-secondary)]">
+                <div className="w-16 h-16 rounded-full bg-white border border-[var(--border)] flex items-center justify-center shadow-sm mb-4">
+                  <FaRobot size={28} className="text-gray-400" />
+                </div>
+                <p className="font-medium">Start speaking or type a message to begin!</p>
+              </div>
             )}
 
-            {/* Conversation Display */}
-            <Card w="full" h="full" bg={cardBg} borderColor={borderColor}>
-              <CardBody p={4}>
-                <VStack
-                  spacing={4}
-                  align="stretch"
-                  h="full"
-                  overflowY="auto"
-                  css={{
-                    '&::-webkit-scrollbar': {
-                      width: '4px',
-                    },
-                    '&::-webkit-scrollbar-track': {
-                      width: '6px',
-                    },
-                    '&::-webkit-scrollbar-thumb': {
-                      background: '#CBD5E0',
-                      borderRadius: '24px',
-                    },
-                  }}
-                >
-                  {conversation.length === 0 && (status === 'idle' || status === 'connected') && (
-                    <Box textAlign="center" py={8} color="gray.500">
-                      <FaRobot size={32} style={{ margin: '0 auto 16px' }} />
-                      <Text>Start speaking or type a message to begin!</Text>
-                    </Box>
-                  )}
+            <div className="flex flex-col gap-5">
+              {conversation.map((message) => (
+                <MessageBubble key={message.id} message={message} />
+              ))}
+              <div ref={messagesEndRef} />
+            </div>
+          </div>
 
-                  {conversation.map((message) => (
-                    <MessageBubble key={message.id} message={message} />
-                  ))}
-                  
-                  <div ref={messagesEndRef} />
-                </VStack>
-              </CardBody>
-            </Card>
+          {/* Text Input */}
+          {isConnected && (
+            <div className="flex gap-3">
+              <input
+                value={textInput}
+                onChange={(e) => setTextInput(e.target.value)}
+                onKeyPress={handleKeyPress}
+                placeholder="Type a message or just speak..."
+                className="flex-1 px-4 py-3 bg-white border border-[var(--border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/15 focus:border-[var(--accent)] text-[15px] shadow-sm transition-all"
+              />
+              <button
+                onClick={handleSendMessage}
+                disabled={!textInput.trim()}
+                title="Send message"
+                className={`flex items-center justify-center w-12 h-12 rounded-xl transition-all ${
+                  textInput.trim() 
+                    ? 'bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90 shadow-sm hover:shadow active:scale-95' 
+                    : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                }`}
+              >
+                <FaPaperPlane />
+              </button>
+            </div>
+          )}
+        </div>
 
-            {/* Text Input */}
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-[var(--border)] flex justify-between items-center bg-white">
+          <div>
+            {conversation.length > 0 && (
+              <Button variant="ghost" onClick={clearConversation} className="!text-sm text-[var(--text-secondary)]">
+                Clear Chat
+              </Button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            {isConnected && status === 'speaking' && (
+              <button
+                onClick={interrupt}
+                className="px-4 py-2 border border-orange-200 text-orange-600 bg-orange-50 hover:bg-orange-100 rounded-lg text-sm font-bold transition-colors"
+              >
+                Interrupt
+              </button>
+            )}
+            
+            {!isConnected && (
+              <Button
+                variant="primary"
+                onClick={handleStartConversation}
+                disabled={status === 'connecting' || status === 'disconnecting'}
+                className="!bg-green-600 hover:!bg-green-700 !border-green-600 !text-sm flex items-center"
+              >
+                {status === 'connecting' ? (
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                ) : (
+                  <FaPlay className="mr-2" />
+                )}
+                {status === 'connecting' ? 'Connecting...' : 'Start Chat'}
+              </Button>
+            )}
+
             {isConnected && (
-              <HStack w="full" spacing={2}>
-                <Input
-                  value={textInput}
-                  onChange={(e) => setTextInput(e.target.value)}
-                  onKeyPress={handleKeyPress}
-                  placeholder="Type a message or just speak..."
-                  variant="filled"
-                  size="md"
-                />
-                <Tooltip label="Send message">
-                  <IconButton
-                    aria-label="Send message"
-                    icon={<FaPaperPlane />}
-                    onClick={handleSendMessage}
-                    isDisabled={!textInput.trim()}
-                    colorScheme="blue"
-                    variant="solid"
-                  />
-                </Tooltip>
-              </HStack>
+              <Button
+                variant="outline"
+                onClick={handleEndConversation}
+                disabled={status === 'disconnecting'}
+                className="!border-red-200 !text-red-600 hover:!bg-red-50 !text-sm flex items-center"
+              >
+                {status === 'disconnecting' ? (
+                  <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin mr-2" />
+                ) : (
+                  <FaStop className="mr-2" />
+                )}
+                {status === 'disconnecting' ? 'Ending...' : 'End Chat'}
+              </Button>
             )}
-          </VStack>
-        </ModalBody>
-
-        <ModalFooter>
-          <HStack spacing={3} w="full" justify="space-between">
-            <HStack spacing={2}>
-              {conversation.length > 0 && (
-                <Button size="sm" variant="ghost" onClick={clearConversation}>
-                  Clear Chat
-                </Button>
-              )}
-            </HStack>
-
-            <HStack spacing={2}>
-              {isConnected && status === 'speaking' && (
-                <Tooltip label="Interrupt agent">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    colorScheme="orange"
-                    onClick={interrupt}
-                  >
-                    Interrupt
-                  </Button>
-                </Tooltip>
-              )}
-              
-              {!isConnected && (
-                <Button
-                  leftIcon={<FaPlay />}
-                  colorScheme="green"
-                  onClick={handleStartConversation}
-                  isLoading={status === 'connecting'}
-                  loadingText="Connecting..."
-                  isDisabled={status === 'disconnecting'}
-                >
-                  Start Chat
-                </Button>
-              )}
-
-              {isConnected && (
-                <Button
-                  leftIcon={<FaStop />}
-                  colorScheme="red"
-                  variant="outline"
-                  onClick={handleEndConversation}
-                  isLoading={status === 'disconnecting'}
-                  loadingText="Ending..."
-                >
-                  End Chat
-                </Button>
-              )}
-            </HStack>
-          </HStack>
-        </ModalFooter>
-      </ModalContent>
+          </div>
+        </div>
+      </div>
     </Modal>
   );
 };

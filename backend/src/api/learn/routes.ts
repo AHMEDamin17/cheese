@@ -36,22 +36,24 @@ const getExerciseTypes = async (userId: string): Promise<QuestionType[]> => {
     : ['multiple_choice', 'fill_blank', 'true_false'];
 };
 
-router.post('/:listId/start', validate(listIdSchema), async (req, res) => {
+router.post('/:listId/start', validate(listIdSchema), async (req, res, next) => {
   try {
     const { listId } = req.params;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
     const [list, words] = await Promise.all([
-      WordList.findById(listId).lean(),
+      WordList.findOne({ _id: listId, userId }).lean(),
       Word.find({ 'ownedByLists.listId': listId }).lean()
     ]);
 
     if (!list) return res.status(404).json({ message: 'List not found' });
     if (!words.length) return res.status(400).json({ message: 'List has no words' });
 
-    const userId = req.headers['user-id'] as string;
     const [selectedWords, exerciseTypes, { baseLanguage, targetLanguage }] = await Promise.all([
       selectSmartWords(words, listId),
       getExerciseTypes(userId),
-      getUserLanguages(userId || 'default')
+      getUserLanguages(userId)
     ]);
 
     const exercises = await learnAgentService.generateExercises(
@@ -67,26 +69,28 @@ router.post('/:listId/start', validate(listIdSchema), async (req, res) => {
       list: { id: list._id.toString(), name: list.name, context: list.context }
     });
   } catch (error) {
-    res.status(500).json({ message: 'Error starting learning session' });
+    next(error);
   }
 });
 
-router.post('/:listId/more', validate(listIdSchema), async (req, res) => {
+router.post('/:listId/more', validate(listIdSchema), async (req, res, next) => {
   try {
     const { listId } = req.params;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
     const [list, words] = await Promise.all([
-      WordList.findById(listId).lean(),
+      WordList.findOne({ _id: listId, userId }).lean(),
       Word.find({ 'ownedByLists.listId': listId }).lean()
     ]);
 
     if (!list) return res.status(404).json({ message: 'List not found' });
     if (!words.length) return res.status(400).json({ message: 'List has no words' });
 
-    const userId = req.headers['user-id'] as string;
     const [selectedWords, exerciseTypes, { baseLanguage, targetLanguage }] = await Promise.all([
       selectSmartWords(words, listId),
       getExerciseTypes(userId),
-      getUserLanguages(userId || 'default')
+      getUserLanguages(userId)
     ]);
 
     const exercises = await learnAgentService.generateExercises(
@@ -99,7 +103,7 @@ router.post('/:listId/more', validate(listIdSchema), async (req, res) => {
 
     res.json({ exercises });
   } catch (error) {
-    res.status(500).json({ message: 'Error getting more exercises' });
+    next(error);
   }
 });
 

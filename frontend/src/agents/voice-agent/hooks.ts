@@ -3,7 +3,9 @@ import { VoiceAgentConfig, ConversationMessage, VoiceAgentStatus, UseVoiceAgentR
 import { apiService } from '../../services/api';
 
 // Web Speech API interfaces
-const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+const SpeechRecognition = typeof window !== 'undefined'
+  ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)
+  : null;
 
 export function useVoiceAgent(): UseVoiceAgentReturn {
   const [status, setStatus] = useState<VoiceAgentStatus>('idle');
@@ -11,7 +13,9 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
   const [error, setError] = useState<string | null>(null);
   
   const recognitionRef = useRef<any>(null);
-  const synthRef = useRef<SpeechSynthesis | null>(window.speechSynthesis || null);
+  const synthRef = useRef<SpeechSynthesis | null>(
+    typeof window !== 'undefined' ? (window.speechSynthesis || null) : null
+  );
   const configRef = useRef<VoiceAgentConfig | null>(null);
   
   const isConnected = status === 'connected' || status === 'listening' || status === 'speaking' || status === 'processing';
@@ -176,16 +180,19 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
       };
       
       recognitionRef.current.onend = () => {
-        if (status === 'listening') {
-          setStatus('connected');
-        }
+        setStatus(prev => {
+          if (prev === 'listening') {
+            return 'connected';
+          }
+          return prev;
+        });
       };
       
       recognitionRef.current.start();
     } catch (err) {
       console.error('Failed to start listening', err);
     }
-  }, [sendTextToAgent, status]);
+  }, [sendTextToAgent]);
 
   // Expose startListening through the return value
   return {

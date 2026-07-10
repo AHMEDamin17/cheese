@@ -1,15 +1,5 @@
-import { 
-  Text, 
-  Radio, 
-  RadioGroup, 
-  Stack, 
-  VStack,
-  Flex 
-} from '@chakra-ui/react';
-import { motion } from 'framer-motion';
+import React from 'react';
 import { Exercise, Question } from '../../types';
-
-const MotionFlex = motion(Flex);
 
 interface SentenceCompletionQuestionProps {
   question: Exercise | Question;
@@ -25,35 +15,6 @@ export const SentenceCompletionQuestion: React.FC<SentenceCompletionQuestionProp
   onAnswerChange,
   isAnswered
 }) => {
-  const getBorderColor = (label: string) => {
-    if (!isAnswered) return 'transparent';
-    
-    // Find the correct label for the correct answer
-    const correctLabel = question.options && question.optionLabels 
-      ? question.optionLabels[question.options.indexOf(question.correctAnswer)]
-      : question.correctAnswer;
-    
-    if (label === correctLabel) return 'green.500';
-    if (selectedAnswer === label) return 'red.500';
-    
-    return 'transparent';
-  };
-
-  const getBackgroundColor = (label: string) => {
-    if (!isAnswered) return 'slate.700';
-    
-    // Find the correct label for the correct answer
-    const correctLabel = question.options && question.optionLabels 
-      ? question.optionLabels[question.options.indexOf(question.correctAnswer)]
-      : question.correctAnswer;
-    
-    if (label === correctLabel) return 'green.900';
-    if (selectedAnswer === label) return 'red.900';
-    
-    return 'slate.700';
-  };
-
-  // Use options and optionLabels if available, fall back to regular options for backward compatibility
   const optionsToRender = question.options && question.optionLabels
     ? question.options.map((option, index) => ({
         label: question.optionLabels![index],
@@ -64,46 +25,65 @@ export const SentenceCompletionQuestion: React.FC<SentenceCompletionQuestionProp
         text: option
       })) : []);
 
+  const getOptionState = (label: string) => {
+    if (!isAnswered) {
+      return selectedAnswer === label ? 'selected' : 'default';
+    }
+    
+    const correctLabel = question.options && question.optionLabels 
+      ? question.optionLabels[question.options.indexOf(question.correctAnswer)]
+      : (question.options && question.options.indexOf(question.correctAnswer) !== -1 
+          ? String.fromCharCode(65 + question.options.indexOf(question.correctAnswer)) 
+          : question.correctAnswer);
+      
+    if (label === correctLabel) return 'correct';
+    if (selectedAnswer === label) return 'incorrect';
+    return 'disabled';
+  };
+
+  const getStateClasses = (state: string) => {
+    switch (state) {
+      case 'selected':
+        return 'border-[var(--accent)] bg-[var(--accent-soft)]';
+      case 'correct':
+        return 'border-green-500 bg-green-50';
+      case 'incorrect':
+        return 'border-red-500 bg-red-50';
+      case 'disabled':
+        return 'border-[var(--border)] bg-[var(--surface-alt)] opacity-60 cursor-not-allowed';
+      default:
+        return 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] cursor-pointer';
+    }
+  };
+
   return (
-    <VStack spacing={4} align="stretch">
-      <Text fontSize={{ base: 'lg', md: 'xl' }} textAlign="center">
-        {question.question}
-      </Text>
-      <RadioGroup 
-        value={selectedAnswer} 
-        onChange={onAnswerChange} 
-        isDisabled={isAnswered}
-      >
-        <Stack spacing={3}>
-          {optionsToRender.map((option) => (
-            <MotionFlex
+    <div className="space-y-6">
+      <div className="space-y-3">
+        {optionsToRender.map((option) => {
+          const state = getOptionState(option.label);
+          
+          return (
+            <label 
               key={option.label}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              w="100%"
+              className={`flex items-start gap-4 p-5 rounded-2xl border-2 transition-all ${getStateClasses(state)} ${!isAnswered ? 'cursor-pointer active:scale-[0.98]' : ''}`}
             >
-              <Radio
+              <input 
+                type="radio" 
+                name="scq"
                 value={option.label}
-                size="lg"
-                w="100%"
-                p={3}
-                borderWidth={2}
-                borderRadius="lg"
-                borderColor={getBorderColor(option.label)}
-                bg={getBackgroundColor(option.label)}
-                _hover={{
-                  bg: isAnswered ? undefined : "slate.600"
-                }}
-              >
-                <Text ml={2} fontSize={{ base: 'md', md: 'lg' }}>
-                  <Text as="span" fontWeight="bold" mr={2}>{option.label}.</Text>
-                  {option.text}
-                </Text>
-              </Radio>
-            </MotionFlex>
-          ))}
-        </Stack>
-      </RadioGroup>
-    </VStack>
+                checked={selectedAnswer === option.label}
+                onChange={() => !isAnswered && onAnswerChange(option.label)}
+                disabled={isAnswered}
+                className="mt-1 w-5 h-5 text-[var(--accent)] border-[var(--border)] focus:ring-[var(--accent)] cursor-pointer disabled:cursor-not-allowed"
+              />
+              <div className="flex-1 text-[var(--foreground)] text-lg">
+                <span className="font-bold font-serif mr-2">{option.label}.</span>
+                {option.text}
+              </div>
+            </label>
+          );
+        })}
+      </div>
+    </div>
   );
 };

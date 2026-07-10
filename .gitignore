@@ -19,3 +19,21 @@ yarn-error.log*
 *.sw?
 
 */audio-cache
+
+# Temporary/Scratch Markdown Files
+/*.md
+!README.md
+
+# Backend Scratch Files
+backend/scratch_*.js
+backend/scratch_*.ts
+backend/test-*.ts
+backend/test-*.js
+backend/run-all-tests.ts
+backend/temp.js
+
+# Frontend Scratch Files
+frontend/*.cjs
+
+# Reference Images
+reference/

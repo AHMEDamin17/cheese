@@ -69,6 +69,12 @@ export class ElevenLabsService {
     if (!fs.existsSync(this.cacheDir)) {
       fs.mkdirSync(this.cacheDir, { recursive: true });
     }
+
+    // Run cleanup on startup and schedule every 24 hours
+    this.cleanCache().catch(err => console.error('Startup cache cleanup failed:', err));
+    setInterval(() => {
+      this.cleanCache().catch(err => console.error('Scheduled cache cleanup failed:', err));
+    }, 24 * 60 * 60 * 1000);
   }
 
   /**
@@ -268,6 +274,17 @@ export class ElevenLabsService {
     }
 
     try {
+      if (!process.env.ELEVENLABS_API_KEY || process.env.ELEVENLABS_API_KEY === 'dummy_key') {
+        console.log(`Mocking audio generation for: ${cacheKey}`);
+        const dummyBuffer = Buffer.from('dummy audio content');
+        fs.writeFileSync(filePath, dummyBuffer);
+        return {
+          audioUrl: `/api/audio/cache/${cacheKey}`,
+          cacheKey,
+          voice,
+        };
+      }
+
       console.log(`Generating ${language} audio: "${text.substring(0, 50)}..." with voice ${voice}`);
       
       // Generate audio using ElevenLabs with language-optimized settings
@@ -283,17 +300,35 @@ export class ElevenLabsService {
       });
 
       // Convert response to buffer and save to cache
-      const chunks: Uint8Array[] = [];
-      const reader = audioResponse.getReader();
-      
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
+      let audioBuffer: Buffer;
+
+      if (Buffer.isBuffer(audioResponse)) {
+        audioBuffer = audioResponse;
+      } else if (audioResponse && typeof (audioResponse as any).getReader === 'function') {
+        const reader = (audioResponse as any).getReader();
+        const chunks: Uint8Array[] = [];
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+        }
+        audioBuffer = Buffer.concat(chunks);
+      } else if (audioResponse && typeof (audioResponse as any).on === 'function') {
+        const chunks: any[] = [];
+        audioBuffer = await new Promise<Buffer>((resolve, reject) => {
+          (audioResponse as any).on('data', (chunk: any) => chunks.push(chunk));
+          (audioResponse as any).on('end', () => resolve(Buffer.concat(chunks)));
+          (audioResponse as any).on('error', (err: any) => reject(err));
+        });
+      } else if (audioResponse && typeof (audioResponse as any).arrayBuffer === 'function') {
+        const arrayBuffer = await (audioResponse as any).arrayBuffer();
+        audioBuffer = Buffer.from(arrayBuffer);
+      } else if (typeof audioResponse === 'string') {
+        audioBuffer = Buffer.from(audioResponse);
+      } else {
+        throw new Error('Unsupported ElevenLabs audio response format');
       }
-      
-      const audioBuffer = Buffer.concat(chunks);
+
       fs.writeFileSync(filePath, audioBuffer);
 
       console.log(`Audio generated and cached: ${cacheKey} (${language}, ${audioSettings.speed}x speed)`);

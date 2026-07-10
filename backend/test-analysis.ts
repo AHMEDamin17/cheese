@@ -1,25 +1,23 @@
-import { imageDescriptionAgentService } from './src/api/image-description/agent-service';
-import './src/agents/config';
-import { config } from 'dotenv';
-config();
+import { configureOpenAIAgents } from './src/agents/config';
 
-async function runTest() {
+async function test() {
+  await configureOpenAIAgents();
+  const { imageDescriptionAgentService } = await import('./src/api/image-description/agent-service');
   try {
-    console.log('Testing analyzeDescription...');
+    console.log("Testing analyzeDescription with pollinations URL...");
     const result = await imageDescriptionAgentService.analyzeDescription(
-      'This is a picture of a coding workshop',
-      'https://image.pollinations.ai/prompt/coding%20workshop',
-      'coding workshop',
-      'english',
-      'spanish'
+      "A person eating an apple",
+      "https://image.pollinations.ai/prompt/A%20scene?width=1024&height=1024",
+      "eating fruits",
+      "English",
+      "Spanish"
     );
-    console.log('Success:', JSON.stringify(result, null, 2));
-  } catch (error) {
-    console.error('Failed with error:', error);
-    if (error && (error as any).response) {
-      console.error('Response data:', (error as any).response.data);
+    console.log("Success:", result);
+  } catch (error: any) {
+    console.error("Error occurred:", error);
+    if (error.response) {
+      console.error("Response data:", error.response.data);
     }
   }
 }
-
-runTest();
+test();

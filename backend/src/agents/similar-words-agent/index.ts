@@ -11,7 +11,7 @@ export const similarWordsAgent = new Agent({
   name: 'Similar Words Agent',
   instructions: promptContent,
   // outputType: SimilarWordsResult,
-  model: 'llama-3.3-70b-versatile',
+  model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.7,
     maxTokens: 1200

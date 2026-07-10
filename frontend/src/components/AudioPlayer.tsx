@@ -1,21 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  Box,
-  IconButton,
-  Text,
-  useColorModeValue,
-  Spinner,
-  Tooltip,
-  HStack,
-  VStack,
-  useToast,
-  Progress,
-  Slider,
-  SliderTrack,
-  SliderFilledTrack,
-  SliderThumb,
-} from '@chakra-ui/react';
 import { FaPlay, FaPause, FaVolumeUp, FaRedo } from 'react-icons/fa';
+import { useToast } from './ui/Toast';
 
 export interface AudioPlayerProps {
   /** Audio URL to play */
@@ -62,36 +47,13 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const audioRef = useRef<HTMLAudioElement>(null);
   const toast = useToast();
 
-  // Theme colors
-  const bgColor = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.600');
-  const accentColor = useColorModeValue('blue.500', 'blue.400');
-  const textColor = useColorModeValue('gray.700', 'gray.200');
-  const iconColor = useColorModeValue('gray.600', 'gray.400');
-
-  // Size configurations
-  const sizeConfig = {
-    sm: {
-      buttonSize: 'sm' as const,
-      iconSize: '14px',
-      spacing: 2,
-      fontSize: 'xs',
-    },
-    md: {
-      buttonSize: 'md' as const,
-      iconSize: '16px',
-      spacing: 3,
-      fontSize: 'sm',
-    },
-    lg: {
-      buttonSize: 'lg' as const,
-      iconSize: '20px',
-      spacing: 4,
-      fontSize: 'md',
-    },
+  const sizeClasses = {
+    sm: { button: 'w-8 h-8 text-xs', icon: 'text-xs', space: 'space-x-2', text: 'text-xs', padding: 'p-2' },
+    md: { button: 'w-10 h-10 text-sm', icon: 'text-sm', space: 'space-x-3', text: 'text-sm', padding: 'p-3' },
+    lg: { button: 'w-12 h-12 text-base', icon: 'text-base', space: 'space-x-4', text: 'text-base', padding: 'p-4' },
   };
 
-  const config = sizeConfig[size];
+  const config = sizeClasses[size];
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -129,7 +91,6 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         description: errorMessage,
         status: 'error',
         duration: 3000,
-        isClosable: true,
       });
     };
 
@@ -184,16 +145,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
   };
 
-  // Note: handleSeek function available for future use with progress bar interaction
-  // const handleSeek = (value: number) => {
-  //   if (!audioRef.current) return;
-  //   
-  //   const newTime = (value / 100) * duration;
-  //   audioRef.current.currentTime = newTime;
-  //   setCurrentTime(newTime);
-  // };
-
   const formatTime = (seconds: number) => {
+    if (isNaN(seconds)) return '0:00';
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs.toString().padStart(2, '0')}`;
@@ -203,24 +156,20 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (!showWaveform || minimal) return null;
 
     return (
-      <HStack spacing={1} px={2}>
+      <div className="flex items-center space-x-1 px-2 h-6">
         {Array.from({ length: 12 }).map((_, i) => (
-          <Box
+          <div
             key={i}
-            width="2px"
-            height={`${Math.random() * 20 + 10}px`}
-            bg={isPlaying ? accentColor : iconColor}
-            borderRadius="1px"
-            opacity={isPlaying ? 0.8 : 0.4}
-            transform={isPlaying ? 'scaleY(1)' : 'scaleY(0.6)'}
-            transition="all 0.3s ease"
-            animation={isPlaying ? `waveform-${i} 1s ease-in-out infinite` : undefined}
+            className={`w-[2px] rounded-full transition-all duration-300 ${isPlaying ? 'bg-[var(--accent)] opacity-80' : 'bg-gray-400 opacity-40'}`}
             style={{
+              height: `${Math.random() * 20 + 10}px`,
+              transform: isPlaying ? 'scaleY(1)' : 'scaleY(0.6)',
+              animation: isPlaying ? `waveform 1s ease-in-out infinite` : 'none',
               animationDelay: `${i * 0.1}s`,
             }}
           />
         ))}
-      </HStack>
+      </div>
     );
   };
 
@@ -230,145 +179,93 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   if (minimal) {
     return (
-      <Box>
+      <div className="relative inline-flex group">
         {audioUrl && (
           <audio ref={audioRef} src={audioUrl} preload="metadata" />
         )}
         
-        <Tooltip label={`Play pronunciation: "${text}"`} hasArrow>
-          <IconButton
-            aria-label={`Play pronunciation of ${text}`}
-            icon={
-              isLoading ? (
-                <Spinner size="sm" color={accentColor} />
-              ) : isPlaying ? (
-                <FaPause />
-              ) : (
-                <FaVolumeUp />
-              )
-            }
-            size={config.buttonSize}
-            variant="ghost"
-            colorScheme="blue"
-            color={iconColor}
-            onClick={togglePlayPause}
-            isDisabled={isLoading || error !== null}
-            _hover={{
-              bg: useColorModeValue('blue.50', 'blue.900'),
-              color: accentColor,
-              transform: 'scale(1.05)',
-            }}
-            transition="all 0.2s"
-          />
-        </Tooltip>
-      </Box>
+        <button
+          aria-label={`Play pronunciation of ${text}`}
+          title={`Play pronunciation: "${text}"`}
+          onClick={togglePlayPause}
+          disabled={isLoading || error !== null}
+          className={`flex items-center justify-center rounded-full transition-all duration-200 
+            ${config.button} ${error ? 'text-red-500' : 'text-gray-500 hover:text-[var(--accent)] hover:bg-[var(--accent)]/10 hover:scale-105 active:scale-95 disabled:opacity-50'}`}
+        >
+          {isLoading ? (
+            <div className="w-4 h-4 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+          ) : isPlaying ? (
+            <FaPause className={config.icon} />
+          ) : (
+            <FaVolumeUp className={config.icon} />
+          )}
+        </button>
+      </div>
     );
   }
 
   return (
-    <Box
-      bg={bgColor}
-      borderWidth="1px"
-      borderColor={borderColor}
-      borderRadius="lg"
-      p={config.spacing}
-      shadow="sm"
-      maxW="400px"
-    >
+    <div className={`bg-white border border-[var(--border)] rounded-xl ${config.padding} shadow-sm max-w-[400px] w-full`}>
       {audioUrl && (
         <audio ref={audioRef} src={audioUrl} preload="metadata" />
       )}
 
-      <VStack spacing={config.spacing} align="stretch">
+      <div className={`flex flex-col ${config.space}`}>
         {/* Main Controls */}
-        <HStack spacing={config.spacing} justify="space-between" align="center">
-          <HStack spacing={config.spacing}>
-            <IconButton
+        <div className="flex justify-between items-center w-full gap-4">
+          <div className="flex items-center gap-2">
+            <button
               aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
-              icon={
-                isLoading ? (
-                  <Spinner size="sm" color={accentColor} />
-                ) : isPlaying ? (
-                  <FaPause />
-                ) : (
-                  <FaPlay />
-                )
-              }
-              size={config.buttonSize}
-              colorScheme="blue"
-              variant="solid"
               onClick={togglePlayPause}
-              isDisabled={isLoading || error !== null}
-              _hover={{
-                transform: 'scale(1.05)',
-              }}
-              transition="all 0.2s"
-            />
+              disabled={isLoading || error !== null}
+              className={`flex items-center justify-center rounded-full bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 ${config.button}`}
+            >
+              {isLoading ? (
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : isPlaying ? (
+                <FaPause className={config.icon} />
+              ) : (
+                <FaPlay className={`${config.icon} ml-1`} />
+              )}
+            </button>
 
-            <IconButton
+            <button
               aria-label="Replay audio"
-              icon={<FaRedo />}
-              size={config.buttonSize}
-              variant="ghost"
-              colorScheme="blue"
               onClick={replay}
-              isDisabled={isLoading || error !== null}
-              _hover={{
-                transform: 'scale(1.05)',
-              }}
-              transition="all 0.2s"
-            />
-          </HStack>
+              disabled={isLoading || error !== null}
+              className={`flex items-center justify-center rounded-full text-gray-500 hover:text-[var(--accent)] hover:bg-[var(--accent)]/10 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 ${config.button}`}
+            >
+              <FaRedo className={config.icon} />
+            </button>
+          </div>
 
-          {renderWaveform()}
+          <div className="flex-1 flex justify-center">
+            {renderWaveform()}
+          </div>
 
-          <Text fontSize={config.fontSize} color={textColor} minW="60px" textAlign="right">
-            {isLoading ? loadingText : error ? 'Error' : `${formatTime(currentTime)} / ${formatTime(duration)}`}
-          </Text>
-        </HStack>
+          <div className={`${config.text} text-gray-500 min-w-[60px] text-right font-medium tabular-nums`}>
+            {isLoading ? '...' : error ? 'Error' : `${formatTime(currentTime)} / ${formatTime(duration)}`}
+          </div>
+        </div>
 
         {/* Progress Bar */}
         {duration > 0 && !error && (
-          <Box>
-            <Progress
-              value={(currentTime / duration) * 100}
-              size="sm"
-              colorScheme="blue"
-              borderRadius="full"
-              bg={useColorModeValue('gray.100', 'gray.700')}
+          <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+            <div 
+              className="bg-[var(--accent)] h-full rounded-full transition-all duration-100" 
+              style={{ width: `${(currentTime / duration) * 100}%` }}
             />
-          </Box>
-        )}
-
-        {/* Advanced Controls */}
-        {!minimal && (
-          <HStack spacing={config.spacing} align="center">
-            <Text fontSize="xs" color={textColor} minW="50px">
-              Volume
-            </Text>
-            <Slider
-              value={volume * 100}
-              onChange={(value) => setVolume(value / 100)}
-              size="sm"
-              colorScheme="blue"
-              flex={1}
-            >
-              <SliderTrack>
-                <SliderFilledTrack />
-              </SliderTrack>
-              <SliderThumb boxSize={3} />
-            </Slider>
-          </HStack>
+          </div>
         )}
 
         {/* Error State */}
         {error && (
-          <Text fontSize="xs" color="red.500" textAlign="center">
+          <div className="text-xs text-red-500 text-center font-medium mt-1">
             {error}
-          </Text>
+          </div>
         )}
-      </VStack>
-    </Box>
+      </div>
+    </div>
   );
 };
 

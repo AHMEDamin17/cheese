@@ -528,5 +528,4 @@ Contributions are welcome!
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=baturyilmaz/wordpecker-app&type=Date)](https://www.star-history.com/#baturyilmaz/wordpecker-app&Date)
-#   c h e e s e  
- 
+#

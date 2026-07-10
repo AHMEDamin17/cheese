@@ -11,7 +11,7 @@ export const validationAgent = new Agent({
   name: 'Validation Agent',
   instructions: promptContent,
   // outputType: ValidationResult,
-  model: 'llama-3.3-70b-versatile',
+  model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.3,
     maxTokens: 300

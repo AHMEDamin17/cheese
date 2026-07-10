@@ -1,42 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Box,
-  Container,
-  VStack,
-  HStack,
-  Text,
-  Button,
-  Card,
-  CardHeader,
-  CardBody,
-  useToast,
-  Badge,
-  Progress,
-  Spinner,
-  Center,
-  useColorModeValue,
-  Divider,
-  Image,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  useDisclosure,
-  Select,
-  FormControl,
-  FormLabel,
-  Checkbox,
-  Alert,
-  AlertIcon
-} from '@chakra-ui/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FaCheck, FaTimes, FaRobot, FaCamera, FaPlus, FaArrowLeft, FaRedo } from 'react-icons/fa';
 import { apiService } from '../services/api';
 import { VocabularyWord, WordList } from '../types';
 import PronunciationButton from '../components/PronunciationButton';
+import { useToast } from '../components/ui/Toast';
+import { Modal } from '../components/ui/Modal';
+import { useDisclosure } from '../hooks/useDisclosure';
+import { Button } from '../components/ui/Button';
 
 export const WordLearningSession: React.FC = () => {
   const location = useLocation();
@@ -44,7 +15,6 @@ export const WordLearningSession: React.FC = () => {
   const { isOpen, onOpen, onClose: originalOnClose } = useDisclosure();
   
   const onClose = () => {
-    // Reset modal state when closing
     setCreateNewList(false);
     originalOnClose();
   };
@@ -65,34 +35,24 @@ export const WordLearningSession: React.FC = () => {
   const [addingToList, setAddingToList] = useState(false);
   const [createNewList, setCreateNewList] = useState(false);
   
-  // Session stats
   const [wordsLearned, setWordsLearned] = useState(0);
   const [wordsKnown, setWordsKnown] = useState(0);
   const [isInitialized, setIsInitialized] = useState(false);
   
   const toast = useToast();
-  
-  const cardBg = useColorModeValue('white', '#1E293B');
-  const borderColor = useColorModeValue('gray.200', '#334155');
-  const accentBg = useColorModeValue('#F0FDF4', '#1E293B');
 
   useEffect(() => {
     if (!context) {
       navigate('/learn-new-words');
       return;
     }
-    
-    // Prevent double initialization
-    if (isInitialized) {
-      return;
-    }
+    if (isInitialized) return;
     
     const initialize = async () => {
       setIsInitialized(true);
       setLoading(true);
       
       try {
-        // Load word lists and generate vocabulary in parallel
         const [listsResponse, vocabResponse] = await Promise.all([
           apiService.getLists(),
           apiService.generateVocabularyWords(context, difficulty, 15)
@@ -111,7 +71,6 @@ export const WordLearningSession: React.FC = () => {
           description: `Generated ${vocabResponse.words.length} ${difficulty} level words for "${context}"${vocabResponse.excludedWords > 0 ? ` (excluded ${vocabResponse.excludedWords} words you already know)` : ''}`,
           status: 'success',
           duration: 4000,
-          isClosable: true,
         });
       } catch (error) {
         console.error('Failed to initialize session:', error);
@@ -120,7 +79,6 @@ export const WordLearningSession: React.FC = () => {
           description: 'Failed to generate vocabulary words. Please try again.',
           status: 'error',
           duration: 3000,
-          isClosable: true,
         });
         navigate('/learn-new-words');
       } finally {
@@ -131,7 +89,6 @@ export const WordLearningSession: React.FC = () => {
     initialize();
   }, [context, difficulty, navigate, isInitialized, toast]);
 
-
   const currentWord = vocabularyWords[currentWordIndex];
   
   const handleKnowWord = () => {
@@ -141,22 +98,14 @@ export const WordLearningSession: React.FC = () => {
 
   const handleDontKnowWord = async () => {
     if (!currentWord) return;
-    
     setLoadingWordDetails(true);
     setShowWordDetails(true);
-    
     try {
       const details = await apiService.getVocabularyWordDetails(currentWord.word, context);
       setCurrentWordDetails(details);
     } catch (error) {
       console.error('Failed to get word details:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to load word details',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      toast({ title: 'Error', description: 'Failed to load word details', status: 'error', duration: 3000 });
     } finally {
       setLoadingWordDetails(false);
     }
@@ -169,118 +118,51 @@ export const WordLearningSession: React.FC = () => {
       setGeneratedImage(null);
       setCurrentWordDetails(null);
     } else {
-      // Session completed
-      toast({
-        title: 'Session Completed!',
-        description: `Great job! You've completed all ${vocabularyWords.length} words.`,
-        status: 'success',
-        duration: 5000,
-        isClosable: true,
-      });
+      toast({ title: 'Session Completed!', description: `Great job! You've completed all ${vocabularyWords.length} words.`, status: 'success', duration: 5000 });
       navigate('/learn-new-words');
     }
   };
 
   const handleGenerateImage = async (imageSource: 'ai' | 'stock') => {
     if (!currentWordDetails) return;
-    
     setGeneratingImage(imageSource);
     try {
       const combinedPrompt = `${currentWordDetails.word} in ${context} context`;
       const data = await apiService.startDescriptionExercise(combinedPrompt, imageSource);
-      
-      setGeneratedImage({
-        url: data.image.url,
-        alt: data.image.alt,
-        source: imageSource
-      });
-      
-      toast({
-        title: `${imageSource === 'ai' ? 'AI Image' : 'Stock Photo'} Generated!`,
-        description: `Generated image for "${currentWordDetails.word}"`,
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
+      setGeneratedImage({ url: data.image.url, alt: data.image.alt, source: imageSource });
+      toast({ title: `${imageSource === 'ai' ? 'AI Image' : 'Stock Photo'} Generated!`, description: `Generated image for "${currentWordDetails.word}"`, status: 'success', duration: 3000 });
     } catch (error) {
       console.error(`Error generating ${imageSource} image:`, error);
-      toast({
-        title: 'Error',
-        description: `Failed to generate ${imageSource === 'ai' ? 'AI image' : 'stock photo'}`,
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      toast({ title: 'Error', description: `Failed to generate ${imageSource === 'ai' ? 'AI image' : 'stock photo'}`, status: 'error', duration: 3000 });
     } finally {
       setGeneratingImage(null);
     }
   };
 
   const handleAddToList = async () => {
-    if (!currentWordDetails) {
-      return;
-    }
-
+    if (!currentWordDetails) return;
     if (!createNewList && !selectedListId) {
-      toast({
-        title: 'Error',
-        description: 'Please select a word list',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
+      toast({ title: 'Error', description: 'Please select a word list', status: 'warning', duration: 3000 });
       return;
     }
-
     setAddingToList(true);
     try {
       let targetListId = selectedListId;
-      
-      // Create new list if needed
       if (createNewList) {
         const listName = `📚 ${context}`;
-        const newList = await apiService.createList({
-          name: listName,
-          description: `Vocabulary words learned from "${context}" context`,
-          context: context
-        });
-        
-        // Add the new list to state
+        const newList = await apiService.createList({ name: listName, description: `Vocabulary words learned from "${context}" context`, context: context });
         setWordLists(prev => [...prev, newList]);
         targetListId = newList.id;
-        
-        toast({
-          title: 'List Created!',
-          description: `Created new list: "${listName}"`,
-          status: 'success',
-          duration: 2000,
-          isClosable: true,
-        });
+        toast({ title: 'List Created!', description: `Created new list: "${listName}"`, status: 'success', duration: 2000 });
       }
-      
-      // Add word to the target list with existing meaning (saves tokens!)
       await apiService.addWord(targetListId, currentWordDetails.word, currentWordDetails.meaning);
       setWordsLearned(prev => prev + 1);
-      
-      toast({
-        title: 'Word Added!',
-        description: `"${currentWordDetails.word}" has been added to your word list`,
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
-      
+      toast({ title: 'Word Added!', description: `"${currentWordDetails.word}" has been added to your word list`, status: 'success', duration: 3000 });
       onClose();
       moveToNextWord();
     } catch (error) {
       console.error('Failed to add word to list:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to add word to your list',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      toast({ title: 'Error', description: 'Failed to add word to your list', status: 'error', duration: 3000 });
     } finally {
       setAddingToList(false);
     }
@@ -288,386 +170,174 @@ export const WordLearningSession: React.FC = () => {
 
   if (loading) {
     return (
-      <Container maxW="container.xl" py={8}>
-        <Center>
-          <VStack spacing={4}>
-            <Spinner size="xl" color="blue.500" />
-            <Text>Generating vocabulary words...</Text>
-          </VStack>
-        </Center>
-      </Container>
+      <div className="flex justify-center items-center h-[50vh]">
+        <div className="w-8 h-8 border-4 border-[var(--border)] border-t-[var(--accent)] rounded-full animate-spin" />
+        <p className="ml-4 text-[var(--text-secondary)] font-medium">Generating vocabulary words...</p>
+      </div>
     );
   }
 
   if (!currentWord) {
     return (
-      <Container maxW="container.xl" py={8}>
-        <Center>
-          <Text>No words available. Please try again.</Text>
-        </Center>
-      </Container>
+      <div className="flex justify-center items-center h-[50vh]">
+        <p className="text-[var(--text-secondary)] font-medium">No words available. Please try again.</p>
+      </div>
     );
   }
 
   const progress = ((currentWordIndex + 1) / vocabularyWords.length) * 100;
 
   return (
-    <Box minH="100vh" bg={useColorModeValue('gray.50', '#0F172A')}>
-      <Container maxW="container.xl" py={8} px={{ base: 4, md: 8 }}>
-        <VStack spacing={6} align="stretch">
-          
-          {/* Header with Progress */}
-          <HStack justify="space-between" align="center">
-            <Button
-              leftIcon={<FaArrowLeft />}
-              variant="ghost"
-              onClick={() => navigate('/learn-new-words')}
-              size="lg"
-            >
-              Back to Context Selection
-            </Button>
-            
-            <VStack spacing={2} align="center" flex={1}>
-              <HStack spacing={3}>
-                <Text fontSize="lg" fontWeight="bold" color="blue.400">
-                  Learning: {context}
-                </Text>
-                <Badge 
-                  colorScheme={
-                    difficulty === 'basic' ? 'green' :
-                    difficulty === 'intermediate' ? 'orange' : 'red'
-                  }
-                  variant="solid"
-                  fontSize="sm"
-                >
-                  {difficulty === 'basic' ? '🌱 Basic' :
-                   difficulty === 'intermediate' ? '🌳 Intermediate' : '🦅 Advanced'}
-                </Badge>
-              </HStack>
-              <Progress
-                value={progress}
-                colorScheme="blue"
-                size="lg"
-                width="300px"
-                borderRadius="full"
-              />
-              <Text fontSize="sm" color="gray.500">
-                {currentWordIndex + 1} of {vocabularyWords.length} words
-              </Text>
-            </VStack>
+    <div className="max-w-4xl mx-auto pb-20">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8">
+        <button onClick={() => navigate('/learn-new-words')} className="flex items-center text-[14px] font-medium text-[var(--text-secondary)] hover:text-[var(--foreground)] transition-colors">
+          <FaArrowLeft className="mr-2 text-xs" /> Back to Context
+        </button>
+        <div className="flex-1 max-w-sm text-center">
+          <div className="flex items-center justify-center gap-3 mb-2">
+            <span className="text-lg font-bold text-[var(--accent)]">Learning: {context}</span>
+            <span className="px-2.5 py-1 bg-[var(--surface-alt)] border border-[var(--border)] rounded-md text-[12px] font-medium text-[var(--text-secondary)]">
+              {difficulty === 'basic' ? '🌱 Basic' : difficulty === 'intermediate' ? '🌳 Intermediate' : '🦅 Advanced'}
+            </span>
+          </div>
+          <div className="h-2 w-full bg-[var(--border)] rounded-full overflow-hidden mb-1">
+            <div className="h-full bg-[var(--accent)] rounded-full transition-all duration-300" style={{ width: `${progress}%` }} />
+          </div>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {currentWordIndex + 1} of {vocabularyWords.length} words
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <span className="px-3 py-1 bg-green-50 text-green-700 border border-green-200 rounded-md text-sm font-medium">Known: {wordsKnown}</span>
+          <span className="px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-md text-sm font-medium">Learned: {wordsLearned}</span>
+        </div>
+      </div>
 
-            <VStack align="end" spacing={1}>
-              <Badge colorScheme="green" fontSize="sm">Known: {wordsKnown}</Badge>
-              <Badge colorScheme="blue" fontSize="sm">Learned: {wordsLearned}</Badge>
-            </VStack>
-          </HStack>
+      <div className="bg-white border border-[var(--border)] rounded-2xl shadow-sm overflow-hidden">
+        <div className="flex justify-between items-center p-4 bg-[var(--surface-alt)] border-b border-[var(--border)]">
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-[var(--text-secondary)] font-medium">Word {currentWordIndex + 1}</span>
+            <span className="px-2.5 py-1 bg-white border border-[var(--border)] rounded-md text-[12px] font-medium text-[var(--foreground)]">
+              {currentWord.difficulty_level === 'basic' ? '🌱 Basic' : currentWord.difficulty_level === 'intermediate' ? '🌳 Intermediate' : '🦅 Advanced'}
+            </span>
+          </div>
+          <button onClick={() => navigate('/learn-new-words')} className="flex items-center text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--foreground)] transition-colors">
+            <FaRedo className="mr-2 text-xs" /> New Session
+          </button>
+        </div>
+        
+        <div className="p-8 md:p-12">
+          <div className="text-center mb-12">
+            <div className="flex items-center justify-center gap-4 mb-4">
+              <h2 className="text-4xl md:text-5xl font-serif tracking-tight text-[var(--accent)]">
+                {currentWord.word}
+              </h2>
+              {/* Note: PronunciationButton is kept as is, assume it doesn't use Chakra if we rewrite it later */}
+              <PronunciationButton text={currentWord.word} type="word" language="en" />
+            </div>
+            <p className="text-lg text-[var(--text-secondary)] mb-8">Do you know this word?</p>
+            <div className="flex flex-col sm:flex-row justify-center gap-4">
+              <Button onClick={handleKnowWord} variant="primary" className="!bg-green-600 !border-green-600 hover:!bg-green-700 px-8 py-3 !rounded-xl !text-lg">
+                <FaCheck className="mr-2" /> I Know This
+              </Button>
+              <Button onClick={handleDontKnowWord} disabled={loadingWordDetails} variant="secondary" className="px-8 py-3 !rounded-xl !text-lg bg-orange-50 text-orange-600 border-orange-200 hover:bg-orange-100">
+                <FaTimes className="mr-2" /> I Don't Know This
+              </Button>
+            </div>
+          </div>
 
-          {/* Main Word Card */}
-          <Card bg={cardBg} borderColor={borderColor} borderWidth="2px" borderRadius="xl" shadow="lg">
-            <CardHeader bg={accentBg} borderTopRadius="xl">
-              <HStack justify="space-between" align="center">
-                <VStack align="start" spacing={1}>
-                  <Text fontSize="sm" color="gray.600">
-                    Word {currentWordIndex + 1}
-                  </Text>
-                  <Badge 
-                    colorScheme={
-                      currentWord.difficulty_level === 'basic' ? 'green' :
-                      currentWord.difficulty_level === 'intermediate' ? 'orange' : 'red'
-                    }
-                    variant="solid"
-                  >
-                    {currentWord.difficulty_level === 'basic' ? '🌱 Basic' :
-                     currentWord.difficulty_level === 'intermediate' ? '🌳 Intermediate' : '🦅 Advanced'}
-                  </Badge>
-                </VStack>
-                
-                <Button
-                  leftIcon={<FaRedo />}
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate('/learn-new-words')}
-                  isLoading={loading}
-                >
-                  New Session
+          {showWordDetails && currentWordDetails && (
+            <div className="space-y-8 border-t border-[var(--border)] pt-8">
+              <div>
+                <div className="flex justify-between items-center mb-3">
+                  <h3 className="text-xl font-bold text-[var(--accent)]">📖 Definition</h3>
+                  <PronunciationButton text={currentWordDetails.word} type="word" language="en" />
+                </div>
+                <div className="p-5 bg-[var(--surface-alt)] rounded-xl text-[var(--foreground)] text-lg leading-relaxed border border-[var(--border)]">
+                  {currentWordDetails.meaning}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-3">
+                  <h3 className="text-xl font-bold text-green-600">💡 Example</h3>
+                  <PronunciationButton text={currentWordDetails.example} type="sentence" language="en" />
+                </div>
+                <div className="p-5 bg-green-50 rounded-xl text-green-900 text-lg leading-relaxed italic border border-green-200">
+                  "{currentWordDetails.example}"
+                </div>
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-xl font-bold text-purple-600">🎨 Visual Learning</h3>
+                  <div className="flex gap-3">
+                    <Button variant="secondary" onClick={() => handleGenerateImage('ai')} disabled={generatingImage === 'ai'} className="!text-sm px-4">
+                      <FaRobot className="mr-2" /> Generate AI Image
+                    </Button>
+                    <Button variant="secondary" onClick={() => handleGenerateImage('stock')} disabled={generatingImage === 'stock'} className="!text-sm px-4">
+                      <FaCamera className="mr-2" /> Find Stock Photo
+                    </Button>
+                  </div>
+                </div>
+                {generatedImage && (
+                  <div className="mt-4">
+                    <p className="text-sm text-[var(--text-secondary)] mb-3">
+                      Generated {generatedImage.source === 'ai' ? 'AI Image' : 'Stock Photo'} for "{currentWordDetails.word}":
+                    </p>
+                    <div className="rounded-xl overflow-hidden border-2 border-purple-200 max-w-sm mx-auto shadow-md">
+                      <img src={generatedImage.url} alt={generatedImage.alt} className="w-full object-contain" />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-center gap-4 pt-6 border-t border-[var(--border)]">
+                <Button onClick={onOpen} variant="primary" className="px-6 py-2.5 !rounded-lg !text-base">
+                  <FaPlus className="mr-2" /> Add to My List
                 </Button>
-              </HStack>
-            </CardHeader>
-            
-            <CardBody>
-              <VStack spacing={6} align="stretch">
-                
-                {/* Word Display */}
-                <Box textAlign="center" py={8}>
-                  <VStack spacing={4}>
-                    <HStack spacing={4} justify="center" align="center">
-                      <Text fontSize="4xl" fontWeight="bold" color="blue.500">
-                        {currentWord.word}
-                      </Text>
-                      <PronunciationButton
-                        text={currentWord.word}
-                        type="word"
-                        language="en"
-                        size="lg"
-                        colorScheme="blue"
-                        tooltipText="Listen to word pronunciation"
-                      />
-                    </HStack>
-                    
-                    <Text fontSize="lg" color="gray.400" mb={4}>
-                      Do you know this word?
-                    </Text>
-                  </VStack>
-                  
-                  <HStack spacing={6} justify="center">
-                    <Button
-                      leftIcon={<FaCheck />}
-                      colorScheme="green"
-                      size="xl"
-                      onClick={handleKnowWord}
-                      borderRadius="xl"
-                      px={12}
-                      py={6}
-                      fontSize="lg"
-                      _hover={{
-                        transform: 'translateY(-2px)',
-                        shadow: 'lg'
-                      }}
-                      transition="all 0.2s"
-                    >
-                      I Know This
-                    </Button>
-                    
-                    <Button
-                      leftIcon={<FaTimes />}
-                      colorScheme="orange"
-                      size="xl"
-                      onClick={handleDontKnowWord}
-                      isLoading={loadingWordDetails}
-                      borderRadius="xl"
-                      px={12}
-                      py={6}
-                      fontSize="lg"
-                      _hover={{
-                        transform: 'translateY(-2px)',
-                        shadow: 'lg'
-                      }}
-                      transition="all 0.2s"
-                    >
-                      I Don't Know This
-                    </Button>
-                  </HStack>
-                </Box>
+                <Button onClick={moveToNextWord} variant="ghost" className="px-6 py-2.5 !rounded-lg !text-base">
+                  Skip for Now
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
 
-                {/* Word Details Section */}
-                {showWordDetails && currentWordDetails && (
-                  <Box>
-                    <Divider mb={6} />
-                    
-                    <VStack spacing={6} align="stretch">
-                      <Box>
-                        <HStack justify="space-between" align="center" mb={3}>
-                          <Text fontSize="xl" fontWeight="bold" color="blue.400">
-                            📖 Definition
-                          </Text>
-                          <PronunciationButton
-                            text={currentWordDetails.word}
-                            type="word"
-                            language="en"
-                            size="sm"
-                            colorScheme="blue"
-                            variant="outline"
-                            tooltipText="Listen to word pronunciation"
-                          />
-                        </HStack>
-                        <Box p={4} bg={useColorModeValue('gray.50', '#334155')} borderRadius="lg">
-                          <Text fontSize="lg">
-                            {currentWordDetails.meaning}
-                          </Text>
-                        </Box>
-                      </Box>
+      <Modal isOpen={isOpen} onClose={onClose} size="sm" title={`Add "${currentWordDetails?.word}" to List`}>
+        <div className="p-6">
+          <div className="space-y-4 mb-8">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input type="checkbox" checked={createNewList} onChange={(e) => setCreateNewList(e.target.checked)} className="w-4 h-4 text-[var(--accent)] border-gray-300 rounded focus:ring-[var(--accent)]" />
+              <span className="text-sm font-medium text-[var(--foreground)]">Create new context-specific list</span>
+            </label>
 
-                      <Box>
-                        <HStack justify="space-between" align="center" mb={3}>
-                          <Text fontSize="xl" fontWeight="bold" color="green.400">
-                            💡 Example
-                          </Text>
-                          <PronunciationButton
-                            text={currentWordDetails.example}
-                            type="sentence"
-                            language="en"
-                            size="sm"
-                            colorScheme="green"
-                            variant="outline"
-                            tooltipText="Listen to example sentence"
-                          />
-                        </HStack>
-                        <Box p={4} bg={useColorModeValue('green.50', '#1E293B')} borderRadius="lg">
-                          <Text fontSize="lg" fontStyle="italic">
-                            "{currentWordDetails.example}"
-                          </Text>
-                        </Box>
-                      </Box>
-
-                      {/* Visual Learning Section */}
-                      <Box>
-                        <HStack justify="space-between" align="center" mb={4}>
-                          <Text fontSize="xl" fontWeight="bold" color="purple.400">
-                            🎨 Visual Learning
-                          </Text>
-                          <HStack spacing={3}>
-                            <Button
-                              leftIcon={<FaRobot />}
-                              colorScheme="blue"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleGenerateImage('ai')}
-                              isLoading={generatingImage === 'ai'}
-                              loadingText="Generating..."
-                            >
-                              Generate AI Image
-                            </Button>
-                            
-                            <Button
-                              leftIcon={<FaCamera />}
-                              colorScheme="purple"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleGenerateImage('stock')}
-                              isLoading={generatingImage === 'stock'}
-                              loadingText="Finding..."
-                            >
-                              Find Stock Photo
-                            </Button>
-                          </HStack>
-                        </HStack>
-
-                        {generatedImage && (
-                          <Box mb={4}>
-                            <Text fontSize="sm" color="gray.400" mb={3}>
-                              Generated {generatedImage.source === 'ai' ? 'AI Image' : 'Stock Photo'} for "{currentWordDetails.word}":
-                            </Text>
-                            <Box borderRadius="lg" overflow="hidden" border="2px solid" borderColor="purple.200" shadow="md">
-                              <Image
-                                src={generatedImage.url}
-                                alt={generatedImage.alt}
-                                objectFit="contain"
-                                w="100%"
-                                maxW="400px"
-                                mx="auto"
-                              />
-                            </Box>
-                          </Box>
-                        )}
-                      </Box>
-
-                      {/* Action Buttons */}
-                      <HStack spacing={4} justify="center" pt={4}>
-                        <Button
-                          leftIcon={<FaPlus />}
-                          colorScheme="blue"
-                          size="lg"
-                          onClick={onOpen}
-                          borderRadius="lg"
-                          _hover={{
-                            transform: 'translateY(-2px)',
-                            shadow: 'lg'
-                          }}
-                          transition="all 0.2s"
-                        >
-                          Add to My List
-                        </Button>
-                        
-                        <Button
-                          variant="outline"
-                          colorScheme="gray"
-                          size="lg"
-                          onClick={moveToNextWord}
-                          borderRadius="lg"
-                          _hover={{
-                            transform: 'translateY(-2px)',
-                            shadow: 'md'
-                          }}
-                          transition="all 0.2s"
-                        >
-                          Skip for Now
-                        </Button>
-                      </HStack>
-                    </VStack>
-                  </Box>
-                )}
-              </VStack>
-            </CardBody>
-          </Card>
-        </VStack>
-      </Container>
-
-      {/* Add to List Modal */}
-      <Modal isOpen={isOpen} onClose={onClose} size="md">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>
-            <HStack spacing={2}>
-              <Text fontSize="xl">📚</Text>
-              <Text color="blue.700" fontWeight="bold">Add "{currentWordDetails?.word}" to List</Text>
-            </HStack>
-          </ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            <VStack spacing={4} align="stretch">
-              <Box>
-                <FormControl display="flex" alignItems="center" mb={4}>
-                  <Checkbox
-                    isChecked={createNewList}
-                    onChange={(e) => setCreateNewList(e.target.checked)}
-                    colorScheme="blue"
-                  >
-                    Create new context-specific list
-                  </Checkbox>
-                </FormControl>
-                
-                {createNewList ? (
-                  <Alert status="info" size="sm">
-                    <AlertIcon />
-                    <Text fontSize="sm">
-                      Will create: "📚 {context.length > 30 ? context.substring(0, 27) + '...' : context}"
-                    </Text>
-                  </Alert>
-                ) : (
-                  <FormControl>
-                    <FormLabel>Select Existing Word List</FormLabel>
-                    <Select
-                      value={selectedListId}
-                      onChange={(e) => setSelectedListId(e.target.value)}
-                      placeholder={wordLists.length === 0 ? "No lists available" : "Choose a list..."}
-                    >
-                      {wordLists.map((list) => (
-                        <option key={list.id} value={list.id}>
-                          {list.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </FormControl>
-                )}
-              </Box>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onClose}>
-              Cancel
+            {createNewList ? (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
+                Will create: "📚 {context.length > 30 ? context.substring(0, 27) + '...' : context}"
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-[var(--foreground)]">Select Existing Word List</label>
+                <select value={selectedListId} onChange={(e) => setSelectedListId(e.target.value)} className="w-full p-2.5 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] text-[var(--foreground)]">
+                  {wordLists.length === 0 && <option value="">No lists available</option>}
+                  {wordLists.length > 0 && <option value="" disabled>Choose a list...</option>}
+                  {wordLists.map((list) => (
+                    <option key={list.id} value={list.id}>{list.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+          <div className="flex justify-end gap-3 pt-6 border-t border-[var(--border)]">
+            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button variant="primary" onClick={handleAddToList} disabled={addingToList || (!createNewList && !selectedListId)}>
+              <FaPlus className="mr-2" /> Add Word
             </Button>
-            <Button
-              colorScheme="blue"
-              onClick={handleAddToList}
-              isLoading={addingToList}
-              leftIcon={<FaPlus />}
-              isDisabled={!createNewList && !selectedListId}
-            >
-              Add Word
-            </Button>
-          </ModalFooter>
-        </ModalContent>
+          </div>
+        </div>
       </Modal>
-    </Box>
+    </div>
   );
 };

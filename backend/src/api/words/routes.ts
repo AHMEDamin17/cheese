@@ -29,17 +29,17 @@ const transformWord = (word: IWord, listId: string) => {
   };
 };
 
-router.post('/:listId/words', validate(addWordSchema), async (req, res) => {
+router.post('/:listId/words', validate(addWordSchema), async (req, res, next) => {
   try {
     const { listId } = req.params;
     const { word: value, meaning: providedMeaning } = req.body;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
 
-    const list = await WordList.findById(listId).lean();
+    const list = await WordList.findOne({ _id: listId, userId }).lean();
     if (!list) return res.status(404).json({ message: 'List not found' });
 
     const definition = providedMeaning?.trim() || await (async () => {
-      const userId = req.headers['user-id'] as string;
-      if (!userId) throw new Error('User ID is required');
       const { baseLanguage, targetLanguage } = await getUserLanguages(userId);
       return wordAgentService.generateDefinition(value, list.context || '', baseLanguage, targetLanguage);
     })();
@@ -60,26 +60,37 @@ router.post('/:listId/words', validate(addWordSchema), async (req, res) => {
       });
     }
 
-    await WordList.findByIdAndUpdate(listId, { updatedAt: new Date() });
+    await WordList.findOneAndUpdate({ _id: listId, userId }, { updated_at: new Date() });
     res.status(201).json({ ...transformWord(word, listId), _id: word._id });
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    next(error);
   }
 });
 
-router.get('/:listId/words', validate(listIdSchema), async (req, res) => {
+router.get('/:listId/words', validate(listIdSchema), async (req, res, next) => {
   try {
     const { listId } = req.params;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
+    const list = await WordList.findOne({ _id: listId, userId }).lean();
+    if (!list) return res.status(404).json({ message: 'List not found' });
+
     const words = await Word.find({ 'ownedByLists.listId': listId }).lean();
     res.json(words.map(word => ({ ...transformWord(word as IWord, listId), _id: word._id })));
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    next(error);
   }
 });
 
-router.delete('/:listId/words/:wordId', validate(deleteWordSchema), async (req, res) => {
+router.delete('/:listId/words/:wordId', validate(deleteWordSchema), async (req, res, next) => {
   try {
     const { listId, wordId } = req.params;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
+    const list = await WordList.findOne({ _id: listId, userId }).lean();
+    if (!list) return res.status(404).json({ message: 'List not found' });
 
     const word = await Word.findById(wordId);
     if (!word) return res.status(404).json({ message: 'Word not found' });
@@ -92,14 +103,14 @@ router.delete('/:listId/words/:wordId', validate(deleteWordSchema), async (req, 
       await word.save();
     }
 
-    await WordList.findByIdAndUpdate(listId, { updatedAt: new Date() });
+    await WordList.findOneAndUpdate({ _id: listId, userId }, { updated_at: new Date() });
     res.json({ message: 'Word deleted successfully' });
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    next(error);
   }
 });
 
-router.post('/validate-answer', validate(validateAnswerSchema), async (req: any, res) => {
+router.post('/validate-answer', validate(validateAnswerSchema), async (req: any, res, next) => {
   try {
     const { userAnswer, correctAnswer, context } = req.body;
     const userId = req.headers['user-id'] as string;
@@ -108,28 +119,32 @@ router.post('/validate-answer', validate(validateAnswerSchema), async (req: any,
     const result = await wordAgentService.validateAnswer(userAnswer, correctAnswer, context, baseLanguage, targetLanguage);
     res.json(result);
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    next(error);
   }
 });
 
-router.get('/word/:wordId', validate(wordIdSchema), async (req, res) => {
+router.get('/word/:wordId', validate(wordIdSchema), async (req, res, next) => {
   try {
     const { wordId } = req.params;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
     const word = await Word.findById(wordId).lean();
     if (!word) return res.status(404).json({ message: 'Word not found' });
 
-    const contexts = await Promise.all(
+    const contexts = (await Promise.all(
       word.ownedByLists.map(async (context) => {
-        const list = await WordList.findById(context.listId).lean();
+        const list = await WordList.findOne({ _id: context.listId, userId }).lean();
+        if (!list) return null;
         return {
           listId: context.listId.toString(),
-          listName: list?.name || 'Unknown List',
-          listContext: list?.context,
+          listName: list.name,
+          listContext: list.context,
           meaning: context.meaning,
           learnedPoint: context.learnedPoint
         };
       })
-    );
+    )).filter((c): c is NonNullable<typeof c> => c !== null);
 
     res.json({
       id: word._id.toString(),
@@ -139,14 +154,16 @@ router.get('/word/:wordId', validate(wordIdSchema), async (req, res) => {
       updated_at: word.updated_at.toISOString()
     });
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    next(error);
   }
 });
 
-router.post('/word/:wordId/sentences', validate(wordContextSchema), async (req, res) => {
+router.post('/word/:wordId/sentences', validate(wordContextSchema), async (req, res, next) => {
   try {
     const { wordId } = req.params;
     const { contextIndex } = req.body;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
 
     const word = await Word.findById(wordId).lean();
     if (!word || contextIndex >= word.ownedByLists.length) {
@@ -154,23 +171,25 @@ router.post('/word/:wordId/sentences', validate(wordContextSchema), async (req, 
     }
 
     const wordContext = word.ownedByLists[contextIndex];
-    const list = await WordList.findById(wordContext.listId).lean();
-    const context = list?.context || 'General';
+    const list = await WordList.findOne({ _id: wordContext.listId, userId }).lean();
+    if (!list) return res.status(404).json({ message: 'Word list not found or unauthorized' });
+    const context = list.context || 'General';
 
-    const userId = req.headers['user-id'] as string;
     const { baseLanguage, targetLanguage } = await getUserLanguages(userId);
     const sentences = await wordAgentService.generateExamples(word.value, wordContext.meaning, context, baseLanguage, targetLanguage);
 
     res.json({ examples: sentences });
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    next(error);
   }
 });
 
-router.post('/word/:wordId/similar', openaiRateLimiter, validate(wordContextSchema), async (req, res) => {
+router.post('/word/:wordId/similar', openaiRateLimiter, validate(wordContextSchema), async (req, res, next) => {
   try {
     const { wordId } = req.params;
     const { contextIndex } = req.body;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
 
     const word = await Word.findById(wordId).lean();
     if (!word || contextIndex >= word.ownedByLists.length) {
@@ -178,10 +197,10 @@ router.post('/word/:wordId/similar', openaiRateLimiter, validate(wordContextSche
     }
 
     const wordContext = word.ownedByLists[contextIndex];
-    const list = await WordList.findById(wordContext.listId).lean();
-    const context = list?.context || 'General';
+    const list = await WordList.findOne({ _id: wordContext.listId, userId }).lean();
+    if (!list) return res.status(404).json({ message: 'Word list not found or unauthorized' });
+    const context = list.context || 'General';
 
-    const userId = req.headers['user-id'] as string;
     const { baseLanguage, targetLanguage } = await getUserLanguages(userId);
     const similarWords = await wordAgentService.generateSimilarWords(word.value, wordContext.meaning, context, baseLanguage, targetLanguage);
 
@@ -192,25 +211,27 @@ router.post('/word/:wordId/similar', openaiRateLimiter, validate(wordContextSche
       similar_words: similarWords
     });
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    next(error);
   }
 });
 
-router.post('/:listId/light-reading', openaiRateLimiter, validate(listIdSchema), async (req, res) => {
+router.post('/:listId/light-reading', openaiRateLimiter, validate(listIdSchema), async (req, res, next) => {
   try {
     const { listId } = req.params;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
 
     const [words, list] = await Promise.all([
       Word.find({ 'ownedByLists.listId': listId }).lean(),
-      WordList.findById(listId).lean()
+      WordList.findOne({ _id: listId, userId }).lean()
     ]);
+
+    if (!list) return res.status(404).json({ message: 'List not found or unauthorized' });
 
     if (words.length === 0) {
       return res.status(400).json({ message: 'No words found in this list' });
     }
 
-    const userId = req.headers['user-id'] as string;
-    if (!userId) return res.status(400).json({ message: 'User ID is required' });
     const { baseLanguage, targetLanguage } = await getUserLanguages(userId);
 
     const wordsForReading = words.map(word => {
@@ -218,10 +239,10 @@ router.post('/:listId/light-reading', openaiRateLimiter, validate(listIdSchema),
       return { value: word.value, meaning: wordContext?.meaning || '' };
     });
 
-    const reading = await wordAgentService.generateLightReading(wordsForReading, list?.context || 'General', baseLanguage, targetLanguage);
+    const reading = await wordAgentService.generateLightReading(wordsForReading, list.context || 'General', baseLanguage, targetLanguage);
     res.json(reading);
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    next(error);
   }
 });
 

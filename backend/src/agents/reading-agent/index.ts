@@ -11,7 +11,7 @@ export const readingAgent = new Agent({
   name: 'Reading Agent',
   instructions: promptContent,
   // outputType: ReadingResult,
-  model: 'llama-3.3-70b-versatile',
+  model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.8,
     maxTokens: 1500
