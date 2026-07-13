@@ -305,35 +305,70 @@ export const WordLearningSession: React.FC = () => {
         </div>
       </div>
 
-      <Modal isOpen={isOpen} onClose={onClose} size="sm" title={`Add "${currentWordDetails?.word}" to List`}>
+      <Modal isOpen={isOpen} onClose={onClose} title="Add to Library">
         <div className="p-6">
+          <p className="text-[14px] text-[var(--text-secondary)] mb-6">
+            Where would you like to add <strong className="text-[var(--foreground)]">{currentWordDetails?.word}</strong>?
+          </p>
+
           <div className="space-y-4 mb-8">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input type="checkbox" checked={createNewList} onChange={(e) => setCreateNewList(e.target.checked)} className="w-4 h-4 text-[var(--accent)] border-gray-300 rounded focus:ring-[var(--accent)]" />
-              <span className="text-sm font-medium text-[var(--foreground)]">Create new context-specific list</span>
+            <label className="flex items-center gap-3 p-4 border border-[var(--border)] rounded-xl cursor-pointer hover:bg-[var(--surface-alt)] transition-colors">
+              <input
+                type="radio"
+                checked={!createNewList}
+                onChange={() => setCreateNewList(false)}
+                className="text-[var(--accent)] focus:ring-[var(--accent)]"
+              />
+              <span className="text-[15px] font-medium text-[var(--foreground)]">Add to existing list</span>
             </label>
 
-            {createNewList ? (
-              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
-                Will create: "📚 {context.length > 30 ? context.substring(0, 27) + '...' : context}"
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-[var(--foreground)]">Select Existing Word List</label>
-                <select value={selectedListId} onChange={(e) => setSelectedListId(e.target.value)} className="w-full p-2.5 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] text-[var(--foreground)]">
-                  {wordLists.length === 0 && <option value="">No lists available</option>}
-                  {wordLists.length > 0 && <option value="" disabled>Choose a list...</option>}
-                  {wordLists.map((list) => (
-                    <option key={list.id} value={list.id}>{list.name}</option>
-                  ))}
-                </select>
+            {!createNewList && (
+              <div className="pl-8">
+                <div className="relative">
+                  <select
+                    value={selectedListId}
+                    onChange={(e) => setSelectedListId(e.target.value)}
+                    className="w-full px-4 py-3 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] text-[14px] shadow-sm appearance-none"
+                    disabled={wordLists.length === 0}
+                  >
+                    {wordLists.length === 0 && <option value="">No lists available</option>}
+                    {wordLists.length > 0 && <option value="" disabled>Choose a list...</option>}
+                    {wordLists.map(list => (
+                      <option key={list.id} value={list.id}>{list.name}</option>
+                    ))}
+                  </select>
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-muted)] text-[10px]">
+                    ▼
+                  </div>
+                </div>
               </div>
             )}
+
+            <label className="flex items-center gap-3 p-4 border border-[var(--border)] rounded-xl cursor-pointer hover:bg-[var(--surface-alt)] transition-colors">
+              <input
+                type="radio"
+                checked={createNewList}
+                onChange={() => setCreateNewList(true)}
+                className="text-[var(--accent)] focus:ring-[var(--accent)]"
+              />
+              <div>
+                <span className="block text-[15px] font-medium text-[var(--foreground)]">Create new list</span>
+                <span className="block text-[13px] text-[var(--text-secondary)] mt-1">
+                  "📚 {context.length > 30 ? context.substring(0, 27) + '...' : context}"
+                </span>
+              </div>
+            </label>
           </div>
+
           <div className="flex justify-end gap-3 pt-6 border-t border-[var(--border)]">
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button variant="primary" onClick={handleAddToList} disabled={addingToList || (!createNewList && !selectedListId)}>
-              <FaPlus className="mr-2" /> Add Word
+            <Button variant="ghost" onClick={onClose} className="font-medium text-[var(--text-secondary)]">Cancel</Button>
+            <Button 
+              variant="primary" 
+              onClick={handleAddToList} 
+              disabled={addingToList || (!createNewList && !selectedListId)}
+              className="font-medium shadow-sm"
+            >
+              {addingToList ? 'Adding...' : 'Add Word'}
             </Button>
           </div>
         </div>

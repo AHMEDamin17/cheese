@@ -25,13 +25,28 @@ export const validateAnswer = async (
       // For matching, parse and validate the pairs
       try {
         const userAnswers = userAnswer.split('|').reduce((acc, pair) => {
-          const [word, definition] = pair.split(':');
-          if (word && definition) acc[word] = definition;
+          const colonIdx = pair.indexOf(':');
+          if (colonIdx > -1) {
+            const word = pair.substring(0, colonIdx);
+            const definition = pair.substring(colonIdx + 1);
+            if (word && definition) acc[word] = definition;
+          }
           return acc;
         }, {} as Record<string, string>);
         
+        const cleanText = (text: string): string => {
+          return text
+            .replace(/^[A-Za-z]\.\s*/, '')
+            .replace(/^[0-9]+\.\s*/, '')
+            .replace(/^\([A-Za-z]\)\s*/, '')
+            .replace(/^\([0-9]+\)\s*/, '')
+            .replace(/^[A-Za-z]\)\s*/, '')
+            .replace(/^[0-9]+\)\s*/, '')
+            .trim();
+        };
+
         const correctPairs = question.pairs || [];
-        return correctPairs.every(pair => userAnswers[pair.word] === pair.definition);
+        return correctPairs.every(pair => userAnswers[cleanText(pair.word)] === cleanText(pair.definition));
       } catch (error) {
         console.error('Error validating matching answer:', error);
         return false;

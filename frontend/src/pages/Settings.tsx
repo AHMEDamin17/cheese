@@ -168,17 +168,35 @@ export const Settings: React.FC = () => {
 
           <div className="flex justify-between items-baseline mb-4">
             <div className="font-serif text-[34px] tracking-tight text-[var(--foreground)] flex items-baseline gap-2">
-              15 <span className="font-sans text-[15px] font-normal text-[var(--foreground)]">words per day</span>
+              <input
+                type="number"
+                min="5"
+                max="50"
+                value={preferences.dailyGoal || 15}
+                onChange={async (e) => {
+                  const val = parseInt(e.target.value) || 5;
+                  const newPrefs = { ...preferences, dailyGoal: val };
+                  setPreferences(newPrefs);
+                }}
+                onBlur={async () => {
+                  await savePreferences(preferences);
+                }}
+                className="w-20 bg-transparent border-b-2 border-transparent focus:border-[var(--accent)] focus:outline-none text-center"
+              />
+              <span className="font-sans text-[15px] font-normal text-[var(--foreground)]">words per day</span>
             </div>
             <div className="text-[13px] font-medium text-[var(--foreground)]">5 - 50</div>
           </div>
 
           <div className="relative w-full h-2 bg-[#1F1B16] rounded-full overflow-hidden mb-6">
-            <div className="absolute top-0 left-0 h-full bg-[var(--surface-alt)] w-1/4"></div>
+            <div 
+              className="absolute top-0 left-0 h-full bg-[var(--surface-alt)] transition-all" 
+              style={{ width: `${Math.min(100, Math.max(0, ((preferences.dailyGoal || 15) - 5) / 45 * 100))}%` }}
+            ></div>
           </div>
 
           <p className="text-[15px] text-[var(--foreground)]">
-            A steady, sustainable pace. Most learners settle here.
+            A steady, sustainable pace. Most learners settle around 15.
           </p>
         </div>
 

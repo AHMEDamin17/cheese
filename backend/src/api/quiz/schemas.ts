@@ -13,6 +13,7 @@ export const updatePointsSchema = {
     results: z.array(z.object({
       wordId: z.string().refine(val => mongoose.Types.ObjectId.isValid(val), 'Invalid word ID'),
       correct: z.boolean()
-    }))
+    })),
+    score: z.number().optional()
   })
 };

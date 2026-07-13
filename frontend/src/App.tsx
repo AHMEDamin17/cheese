@@ -12,6 +12,7 @@ import { Settings } from './pages/Settings';
 import { ImageDescription } from './pages/ImageDescription';
 import { GetNewWords } from './pages/GetNewWords';
 import { WordLearningSession } from './pages/WordLearningSession';
+import { DiscoverImagePractice } from './pages/DiscoverImagePractice';
 import { ReadingPage } from './pages/ReadingPage';
 import { VoiceChat } from './pages/VoiceChat';
 import { AppHeader } from './components/AppHeader';
@@ -56,6 +57,7 @@ function AnimatedRoutes() {
           <Route path="/describe" element={<ImageDescription />} />
           <Route path="/learn-new-words" element={<GetNewWords />} />
           <Route path="/learn-new-words/session" element={<WordLearningSession />} />
+          <Route path="/learn-new-words/image-practice" element={<DiscoverImagePractice />} />
           <Route path="/reading/:listId" element={<ReadingPage />} />
           <Route path="/voice-chat/:listId" element={<VoiceChat />} />
         </Routes>

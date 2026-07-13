@@ -58,8 +58,12 @@ export const MatchingQuestion: React.FC<MatchingQuestionProps> = ({
       setMatchingAnswers({});
     } else {
       const answers = selectedAnswer.split('|').reduce((acc, pair) => {
-        const [word, definition] = pair.split(':');
-        if (word && definition) acc[word] = definition;
+        const colonIdx = pair.indexOf(':');
+        if (colonIdx > -1) {
+          const word = pair.substring(0, colonIdx);
+          const definition = pair.substring(colonIdx + 1);
+          if (word && definition) acc[word] = definition;
+        }
         return acc;
       }, {} as Record<string, string>);
       setMatchingAnswers(answers);

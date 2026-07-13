@@ -49,7 +49,7 @@ router.post('/:listId/start', validate(listIdSchema), async (req, res, next) => 
 
     res.json({ 
       questions,
-      total_questions: shuffled.length,
+      total_questions: questions.length,
       list: { id: list._id.toString(), name: list.name, context: list.context }
     });
   } catch (error) {
@@ -97,10 +97,21 @@ router.put('/:listId/learned-points', validate(updatePointsSchema), async (req, 
     
     await Promise.all(results.map(async (result: { wordId: string, correct: boolean }) => {
       console.log('Processing result:', result);
-      const word = await Word.findById(result.wordId);
+      let word;
+      try {
+        word = await Word.findById(result.wordId);
+      } catch (err) {
+        // If wordId is not a valid ObjectId (e.g. it's the word string), fallback to searching by value
+        word = await Word.findOne({ value: { $regex: new RegExp(`^${result.wordId}$`, 'i') }, 'ownedByLists.listId': listId });
+      }
+
       if (!word) {
-        console.log('Word not found:', result.wordId);
-        return;
+        // One last fallback: try to find by exact value if the above failed
+        word = await Word.findOne({ value: result.wordId, 'ownedByLists.listId': listId });
+        if (!word) {
+          console.log('Word not found:', result.wordId);
+          return;
+        }
       }
       
       const context = word.ownedByLists.find(ctx => ctx.listId.toString() === listId);
@@ -119,6 +130,25 @@ router.put('/:listId/learned-points', validate(updatePointsSchema), async (req, 
       
       await word.save();
     }));
+    await WordList.findByIdAndUpdate(listId, { lastReviewedAt: new Date() });
+    
+    const score = req.body.score || 0;
+    if (score > 0) {
+      let prefs = await UserPreferences.findOne({ userId });
+      if (!prefs) {
+        prefs = new UserPreferences({ userId, baseLanguage: 'en', targetLanguage: 'en', exp: 0, level: 1, dailyGoal: 15 });
+      }
+      prefs.exp += score;
+      
+      // Level-up: each level requires 1000 EXP flat.
+      // Total EXP needed to reach level N = 1000 * (N - 1)
+      // So level = floor(exp / 1000) + 1
+      const newLevel = Math.floor(prefs.exp / 1000) + 1;
+      if (newLevel > prefs.level) {
+        prefs.level = newLevel;
+      }
+      await prefs.save();
+    }
     
     res.json({ message: 'Learned points updated successfully' });
   } catch (error) {

@@ -76,10 +76,14 @@ router.post('/:id/clone', validate(cloneTemplateSchema), async (req, res) => {
     const { id } = req.params;
     const { name } = req.body;
     
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+    
     const template = await Template.findById(id);
     if (!template) return res.status(404).json({ message: 'Template not found' });
     
     const savedList = await WordList.create({
+      userId,
       name: name || `${template.name} (Copy)`,
       description: template.description,
       context: template.context

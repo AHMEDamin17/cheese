@@ -10,11 +10,11 @@ const promptContent = fs.readFileSync(promptPath, 'utf-8');
 export const definitionAgent = new Agent({
   name: 'Definition Agent',
   instructions: promptContent,
-  // outputType: DefinitionResult,
+  outputType: DefinitionResult,
   model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.5,
-    maxTokens: 200
+    maxTokens: 500
   }
 });
 

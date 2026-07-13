@@ -12,6 +12,7 @@ export interface ConversationMessage {
   id: string;
   type: 'user' | 'assistant';
   content: string;
+  translation?: string;
   timestamp: Date;
 }
 

@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 
 export const listIdSchema = {
   params: z.object({
-    listId: z.string().refine(val => mongoose.Types.ObjectId.isValid(val), 'Invalid list ID')
+    listId: z.string().refine(val => val === 'all' || mongoose.Types.ObjectId.isValid(val), 'Invalid list ID')
   })
 };
 
@@ -40,5 +40,13 @@ export const validateAnswerSchema = {
     userAnswer: z.string().min(1),
     correctAnswer: z.string().min(1),
     context: z.string().optional()
+  })
+};
+
+export const wordImageSchema = {
+  ...wordIdSchema,
+  body: z.object({
+    contextIndex: z.number().min(0).default(0),
+    imageSource: z.enum(['ai', 'stock']).default('stock')
   })
 };

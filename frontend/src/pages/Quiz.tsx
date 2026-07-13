@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useToast } from '../components/ui/Toast';
 import { Question, WordList } from '../types';
 import { apiService } from '../services/api';
@@ -8,15 +8,27 @@ import { SessionService } from '../services/sessionService';
 import { validateAnswer } from '../utils/answerValidation';
 import { Button } from '../components/ui/Button';
 import { BackLink } from '../components/ui/BackLink';
-import { FaBrain, FaHeart, FaStar, FaLightbulb, FaCheck, FaTimes } from 'react-icons/fa';
+import { useSafeAsync } from '../hooks/useSafeAsync';
+import { FaBrain, FaHeart, FaStar, FaTimes } from 'react-icons/fa';
+
+/** Full-screen overlay shown while AI is generating — blocks all navigation */
+const AIGeneratingOverlay: React.FC<{ message: string }> = ({ message }) => (
+  <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm">
+    <div className="flex flex-col items-center gap-4 p-10 rounded-2xl bg-white shadow-2xl border border-[var(--border)]">
+      <div className="w-10 h-10 border-4 border-[var(--border)] border-t-[var(--accent)] rounded-full animate-spin" />
+      <p className="text-[15px] font-medium text-[var(--foreground)]">{message}</p>
+      <p className="text-[13px] text-[var(--text-muted)]">Please wait…</p>
+    </div>
+  </div>
+);
 
 export const Quiz = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { state } = useLocation();
   const toast = useToast();
+  const { run, isMounted } = useSafeAsync();
   const hasInitializedRef = useRef(false);
-  const isMountedRef = useRef(false);
 
   const [list, setList] = useState<WordList | null>(state?.list || null);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -29,42 +41,48 @@ export const Quiz = () => {
   const [sessionService, setSessionService] = useState<SessionService | null>(null);
   const [sessionProgress, setSessionProgress] = useState<any>(null);
   const [gameOver, setGameOver] = useState(false);
-  const [quizResults, setQuizResults] = useState<Array<{ wordId: string; correct: boolean }>>([]);
+  const [quizResults, setQuizResults] = useState<Array<{ wordId: string; word: string; correct: boolean }>>([]);
   const [isValidating, setIsValidating] = useState(false);
   const [actualCorrectness, setActualCorrectness] = useState<boolean | null>(null);
   const [isCompleted, setIsCompleted] = useState(false);
   const [isUpdatingPoints, setIsUpdatingPoints] = useState(false);
   const [quizStarted, setQuizStarted] = useState(false);
+  const [startTime, setStartTime] = useState<Date | null>(null);
 
   useEffect(() => {
-    if (isMountedRef.current) return;
-    isMountedRef.current = true;
-    (async () => {
-      if (!id || hasInitializedRef.current) return;
+    if (hasInitializedRef.current || !id) return;
+    hasInitializedRef.current = true;
+
+    run(async () => {
+      setIsLoading(true);
       try {
-        setIsLoading(true);
         let currentList = list;
         if (!currentList) {
           currentList = await apiService.getList(id);
-          setList(currentList);
+          if (isMounted()) setList(currentList);
         }
         const response = await apiService.startQuiz(id);
         if (response?.questions && response.total_questions) {
-          setQuestions(response.questions);
-          setTotalQuestions(response.total_questions);
-          const svc = new SessionService(response.questions);
-          setSessionService(svc);
-          setSessionProgress(svc.getCurrentProgress());
-          hasInitializedRef.current = true;
-        } else throw new Error('Invalid response');
-      } catch {
-        toast({ title: 'Failed to prepare quiz', status: 'error', duration: 5000, isClosable: true });
-        navigate(`/lists/${id}`);
+          if (isMounted()) {
+            setQuestions(response.questions);
+            setTotalQuestions(response.total_questions);
+            const svc = new SessionService(response.questions);
+            setSessionService(svc);
+            setSessionProgress(svc.getCurrentProgress());
+          }
+        } else {
+          throw new Error('Invalid response');
+        }
+      } catch (err: any) {
+        if (isMounted()) {
+          toast({ title: 'Failed to prepare quiz', status: 'error', duration: 5000, isClosable: true });
+          navigate(`/lists/${id}`);
+        }
       } finally {
-        setIsLoading(false);
+        if (isMounted()) setIsLoading(false);
       }
-    })();
-  }, [id, navigate, toast, list]);
+    });
+  }, [id]); // eslint-disable-line
 
   const updateLearnedPoints = async () => {
     if (!id || quizResults.length === 0) {
@@ -73,12 +91,13 @@ export const Quiz = () => {
     }
     setIsUpdatingPoints(true);
     try {
-      await apiService.updateLearnedPoints(id, quizResults);
-      toast({ title: 'Progress Saved!', status: 'success', duration: 2000, isClosable: true });
+      const score = sessionProgress?.stats?.score || 0;
+      await apiService.updateLearnedPoints(id, quizResults, score);
+      if (isMounted()) toast({ title: 'Progress Saved!', status: 'success', duration: 2000, isClosable: true });
     } catch {
-      toast({ title: 'Progress Save Failed', status: 'warning', duration: 3000, isClosable: true });
+      if (isMounted()) toast({ title: 'Progress Save Failed', status: 'warning', duration: 3000, isClosable: true });
     } finally {
-      setIsUpdatingPoints(false);
+      if (isMounted()) setIsUpdatingPoints(false);
       navigate(`/lists/${id}`);
     }
   };
@@ -89,12 +108,13 @@ export const Quiz = () => {
     const question = questions[currentQuestion];
     try {
       const isValid = await validateAnswer(selectedAnswer, question, list?.context);
+      if (!isMounted()) return;
       setActualCorrectness(isValid);
       setIsAnswered(true);
       if (sessionService) {
         sessionService.answerQuestion(selectedAnswer, question, isValid);
         setSessionProgress(sessionService.getCurrentProgress());
-        setQuizResults(prev => [...prev, { wordId: question.wordId || question.word, correct: isValid }]);
+        setQuizResults(prev => [...prev, { wordId: question.wordId || question.word, word: question.word, correct: isValid }]);
         if (!isValid) {
           setLives(prev => {
             const newLives = prev - 1;
@@ -104,13 +124,14 @@ export const Quiz = () => {
         }
       }
     } catch {
-      // Fallback
+      if (!isMounted()) return;
+      // Fallback to local check
       if (sessionService) {
         const fallback = sessionService.answerQuestion(selectedAnswer, question);
         setActualCorrectness(fallback as boolean);
         setIsAnswered(true);
         setSessionProgress(sessionService.getCurrentProgress());
-        setQuizResults(prev => [...prev, { wordId: question.wordId || question.word, correct: fallback as boolean }]);
+        setQuizResults(prev => [...prev, { wordId: question.wordId || question.word, word: question.word, correct: fallback as boolean }]);
         if (!fallback) {
           setLives(prev => {
             const newLives = prev - 1;
@@ -120,7 +141,7 @@ export const Quiz = () => {
         }
       }
     } finally {
-      setIsValidating(false);
+      if (isMounted()) setIsValidating(false);
     }
   };
 
@@ -143,12 +164,9 @@ export const Quiz = () => {
     setActualCorrectness(null);
   };
 
+  // Full-screen overlay while initial questions are being generated by AI
   if (isLoading) {
-    return (
-      <div className="flex justify-center items-center h-[50vh]">
-        <div className="w-8 h-8 border-4 border-[var(--border)] border-t-[var(--accent)] rounded-full animate-spin" />
-      </div>
-    );
+    return <AIGeneratingOverlay message="Generating your quiz questions…" />;
   }
 
   if (!list || !questions.length) return null;
@@ -194,7 +212,10 @@ export const Quiz = () => {
 
           <Button 
             variant="secondary" 
-            onClick={() => setQuizStarted(true)} 
+            onClick={() => {
+              setQuizStarted(true);
+              setStartTime(new Date());
+            }} 
             className="w-full !rounded-lg py-3.5 bg-[var(--surface-alt)] font-medium text-[var(--text-secondary)] border-transparent shadow-none"
           >
             <span className="mr-2">✨</span> Start the quiz
@@ -209,22 +230,62 @@ export const Quiz = () => {
 
   if (isCompleted) {
     const score = sessionProgress?.stats?.score || 0;
+    const accuracy = Math.round((quizResults.filter(r => r.correct).length / Math.max(1, quizResults.length)) * 100);
+    const durationMins = startTime ? Math.max(1, Math.round((new Date().getTime() - startTime.getTime()) / 60000)) : 1;
+
     return (
       <div className="max-w-[720px] mx-auto pb-20">
+        {/* Overlay while saving */}
+        {isUpdatingPoints && <AIGeneratingOverlay message="Saving your progress…" />}
+
         <BackLink to={`/lists/${list.id}`} className="mb-12 justify-center w-full md:justify-start">{list.name}</BackLink>
         <div className="border border-[var(--border)] rounded-[12px] bg-white p-7 md:p-10 shadow-sm text-center">
           <div className="flex justify-center mb-6">
-            {gameOver ? <FaTimes className="text-4xl text-red-500" /> : <FaStar className="text-4xl text-amber-500" />}
+            {gameOver ? <FaTimes className="text-6xl text-red-500 drop-shadow-md animate-bounce" /> : <FaStar className="text-6xl text-amber-500 drop-shadow-md animate-bounce" />}
           </div>
-          <h1 className="font-serif text-[32px] tracking-tight text-[var(--foreground)] mb-2">
-            {gameOver ? 'Game Over' : 'Quiz Complete'}
+          <h1 className="font-serif text-[36px] tracking-tight text-[var(--foreground)] mb-2">
+            {gameOver ? 'Game Over' : 'Quiz Complete!'}
           </h1>
-          <p className="text-[15px] text-[var(--text-secondary)] mb-8">
-            You scored <strong className="text-[var(--foreground)]">{score} points</strong>.
+          <p className="text-[16px] text-[var(--text-secondary)] mb-8">
+            {gameOver ? "You ran out of lives. Better luck next time! Here's how you did:" : "You've successfully completed this quiz. Here's how you did:"}
           </p>
+          
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div className="bg-[var(--surface-alt)] p-4 rounded-xl border border-[var(--border)]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">Total Score</p>
+              <p className="font-serif text-[28px] text-[var(--accent)]">{score}</p>
+            </div>
+            <div className="bg-[var(--surface-alt)] p-4 rounded-xl border border-[var(--border)]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">Accuracy</p>
+              <p className="font-serif text-[28px] text-[var(--foreground)]">{accuracy}%</p>
+            </div>
+            <div className="bg-[var(--surface-alt)] p-4 rounded-xl border border-[var(--border)]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">Max Streak</p>
+              <p className="font-serif text-[28px] text-orange-500">{sessionProgress?.stats?.maxStreak || 0}</p>
+            </div>
+            <div className="bg-[var(--surface-alt)] p-4 rounded-xl border border-[var(--border)]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">Time</p>
+              <p className="font-serif text-[28px] text-[var(--foreground)]">{durationMins}m</p>
+            </div>
+          </div>
+
+          <div className="mb-8">
+            <h3 className="font-bold text-left mb-4 text-[var(--foreground)] uppercase tracking-wider text-sm">Words Reviewed</h3>
+            <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-2 text-left">
+              {quizResults.map((res, i) => (
+                <div key={i} className="flex justify-between items-center p-3 border border-[var(--border)] rounded-lg bg-[var(--surface)]">
+                  <span className="font-serif font-medium text-lg">{res.word}</span>
+                  <span className={`text-sm font-bold ${res.correct ? 'text-green-600' : 'text-red-500'}`}>
+                    {res.correct ? '+10 mastery' : '-5 mastery'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-col gap-3 max-w-sm mx-auto">
             <Button variant="primary" onClick={updateLearnedPoints} disabled={isUpdatingPoints} className="w-full justify-center !rounded-lg py-3">
-              {isUpdatingPoints ? 'Saving...' : 'Finish & Save'}
+              {isUpdatingPoints ? 'Saving Progress...' : 'Finish & Save'}
             </Button>
           </div>
         </div>
@@ -234,11 +295,14 @@ export const Quiz = () => {
 
   return (
     <div className="max-w-[720px] mx-auto pb-20">
+      {/* Overlay shown while AI is checking a fill-blank answer */}
+      {isValidating && <AIGeneratingOverlay message="Checking your answer…" />}
+
       <BackLink to={`/lists/${list.id}`} className="mb-12 justify-center w-full md:justify-start">{list.name}</BackLink>
       
       <div className="border border-[var(--border)] rounded-[12px] bg-white p-7 md:p-10 shadow-sm relative overflow-hidden">
         
-        {/* Lives & Progress header - minimalistic */}
+        {/* Lives & Progress header */}
         <div className="flex justify-between items-center mb-8 text-[var(--text-secondary)] text-sm">
           <div className="flex items-center gap-1">
             {Array.from({ length: 3 }).map((_, i) => (

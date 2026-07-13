@@ -37,3 +37,9 @@ frontend/*.cjs
 
 # Reference Images
 reference/
+
+# Python / LiveKit
+.venv/
+__pycache__/
+*.pyc
+agent/.env

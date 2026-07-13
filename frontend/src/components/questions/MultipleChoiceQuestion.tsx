@@ -17,21 +17,48 @@ export const MultipleChoiceQuestion: React.FC<MultipleChoiceQuestionProps> = ({
   isAnswered,
   isCorrect
 }) => {
-  const optionsToRender = question.options && question.optionLabels
-    ? question.options.map((option, index) => ({
-        label: question.optionLabels![index],
-        text: option
-      }))
-    : (question.options ? question.options.map((option, index) => ({
-        label: String.fromCharCode(65 + index), // A, B, C, D
-        text: option
-      })) : []);
+  const optionsToRender = (() => {
+    if (!question.options) return [];
+    
+    // Check if the AI accidentally swapped options and optionLabels
+    const hasLabels = question.optionLabels && question.optionLabels.length === question.options.length;
+    const isSwapped = hasLabels && question.optionLabels![0].length > 5 && question.options[0].length <= 2;
+    
+    if (hasLabels) {
+      return question.options.map((option, index) => ({
+        label: isSwapped ? option : question.optionLabels![index],
+        text: isSwapped ? question.optionLabels![index] : option
+      }));
+    }
+    
+    return question.options.map((option, index) => ({
+      label: String.fromCharCode(65 + index), // A, B, C, D
+      text: option
+    }));
+  })();
 
-  const correctLabel = question.options && question.optionLabels 
-    ? question.optionLabels[question.options.indexOf(question.correctAnswer)]
-    : (question.options && question.options.indexOf(question.correctAnswer) !== -1 
-        ? String.fromCharCode(65 + question.options.indexOf(question.correctAnswer)) 
-        : question.correctAnswer);
+  const hasLabels = question.optionLabels && question.optionLabels.length === (question.options?.length || 0);
+  const isSwapped = hasLabels && question.optionLabels![0].length > 5 && (question.options?.[0].length || 0) <= 2;
+
+  const correctLabel = (() => {
+    if (!question.options) return question.correctAnswer;
+    
+    if (hasLabels) {
+      const targetOptions = isSwapped ? question.optionLabels! : question.options;
+      const targetLabels = isSwapped ? question.options : question.optionLabels!;
+      
+      const idx = targetOptions.indexOf(question.correctAnswer);
+      if (idx !== -1) return targetLabels[idx];
+      
+      // Fallback if correctAnswer is already the label
+      return question.correctAnswer;
+    }
+    
+    const idx = question.options.indexOf(question.correctAnswer);
+    if (idx !== -1) return String.fromCharCode(65 + idx);
+    
+    return question.correctAnswer;
+  })();
 
   const getOptionState = (label: string) => {
     if (!isAnswered) {
@@ -46,20 +73,20 @@ export const MultipleChoiceQuestion: React.FC<MultipleChoiceQuestionProps> = ({
   const getStateClasses = (state: string) => {
     switch (state) {
       case 'selected':
-        return 'border-[var(--accent)] bg-white';
+        return 'border-[var(--accent)] bg-[var(--accent-soft)] shadow-sm transform scale-[1.01] z-10';
       case 'correct':
-        return 'border-[var(--border)] bg-[var(--surface-alt)] opacity-60'; // As seen in feedback PNG (pale background)
+        return 'border-[var(--accent)] bg-[var(--accent-soft)] shadow-sm z-10';
       case 'incorrect':
-        return 'border-red-200 bg-red-50';
+        return 'border-[var(--destructive)] bg-[var(--danger-soft)] shadow-sm z-10';
       case 'disabled':
-        return 'border-[var(--border)] bg-white opacity-40 cursor-not-allowed';
+        return 'border-[var(--border)] bg-[var(--surface)] opacity-60 cursor-not-allowed';
       default:
-        return 'border-[var(--border)] bg-white hover:border-[var(--border-strong)] cursor-pointer';
+        return 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] hover:bg-[var(--surface-alt)] hover:-translate-y-0.5 hover:shadow-sm cursor-pointer';
     }
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {optionsToRender.map((option) => {
         const state = getOptionState(option.label);
         const isSelectedAndCorrect = isAnswered && state === 'correct' && selectedAnswer === option.label;
@@ -70,32 +97,41 @@ export const MultipleChoiceQuestion: React.FC<MultipleChoiceQuestionProps> = ({
             key={option.label}
             onClick={() => !isAnswered && onAnswerChange(option.label)}
             disabled={isAnswered}
-            className={`w-full flex items-start gap-4 p-4 rounded-xl border transition-all text-left ${getStateClasses(state)} ${!isAnswered ? 'active:scale-[0.99]' : ''}`}
+            className={`group w-full relative flex items-center gap-4 p-4 md:p-5 rounded-2xl border-2 transition-all duration-300 ease-out text-left overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 ${getStateClasses(state)} ${!isAnswered ? 'active:scale-[0.98]' : ''}`}
           >
-            <div className={`mt-0.5 w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
-              isSelectedAndCorrect ? 'bg-white text-[var(--foreground)] border border-[var(--border)]' :
-              isSelectedAndIncorrect ? 'bg-white text-red-500 border border-red-200' :
-              state === 'correct' ? 'bg-white text-[var(--foreground)] border border-[var(--border)]' :
-              'bg-[var(--surface-alt)] text-[var(--text-secondary)] border border-transparent'
+            <div className={`flex items-center justify-center w-8 h-8 rounded-lg text-sm font-bold shrink-0 transition-colors duration-300 ${
+              isSelectedAndCorrect ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/20' :
+              isSelectedAndIncorrect ? 'bg-[var(--destructive)] text-white shadow-md shadow-[var(--destructive)]/20' :
+              state === 'correct' ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/20' :
+              state === 'selected' ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/20' :
+              'bg-[var(--surface-alt)] text-[var(--text-secondary)] border border-[var(--border)] group-hover:border-[var(--accent)] group-hover:text-[var(--accent)]'
             }`}>
-              {isSelectedAndCorrect || (isAnswered && state === 'correct') ? <FaCheck className="text-[10px]" /> : option.label}
+              {isSelectedAndCorrect || (isAnswered && state === 'correct') ? <FaCheck className="text-[14px]" /> : option.label}
             </div>
             
-            <div className="flex flex-col flex-1">
-              <span className={`text-[15px] font-medium leading-relaxed ${state === 'correct' || state === 'disabled' ? 'text-[var(--text-secondary)]' : 'text-[var(--foreground)]'}`}>
+            <div className="flex flex-col flex-1 py-1">
+              <span className={`text-[16px] md:text-[17px] font-medium leading-relaxed transition-colors duration-300 ${
+                (state === 'correct' || state === 'selected') ? 'text-[var(--accent)]' :
+                state === 'incorrect' ? 'text-[var(--destructive)]' :
+                'text-[var(--foreground)]'
+              }`}>
                 {option.text}
               </span>
               
-              {isSelectedAndCorrect && (
-                <span className="text-[14px] text-[var(--text-secondary)] mt-1.5 opacity-80">
-                  That's the one.
-                </span>
-              )}
-              {isSelectedAndIncorrect && (
-                <span className="text-[14px] text-red-600 mt-1.5 opacity-80">
-                  Not quite right.
-                </span>
-              )}
+              <div className={`overflow-hidden transition-all duration-300 ease-out ${
+                (isSelectedAndCorrect || isSelectedAndIncorrect) ? 'max-h-12 opacity-100 mt-1' : 'max-h-0 opacity-0 mt-0'
+              }`}>
+                {isSelectedAndCorrect && (
+                  <span className="block text-[14px] text-[var(--accent)] font-medium">
+                    Excellent! That's correct.
+                  </span>
+                )}
+                {isSelectedAndIncorrect && (
+                  <span className="block text-[14px] text-[var(--destructive)] font-medium">
+                    Not quite right.
+                  </span>
+                )}
+              </div>
             </div>
           </button>
         );

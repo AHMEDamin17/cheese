@@ -9,7 +9,12 @@ export const Question = z.object({
   correctAnswer: z.string().describe('The correct answer'),
   difficulty: z.enum(['easy', 'medium', 'hard']).describe('Question difficulty'),
   hint: z.string().nullable().describe('Optional hint (null if not applicable)'),
-  feedback: z.string().nullable().describe('Feedback after answering (null if not applicable)')
+  feedback: z.string().nullable().describe('Feedback after answering (null if not applicable)'),
+  // For matching questions
+  pairs: z.array(z.object({
+    word: z.string().describe('Word to match'),
+    definition: z.string().describe('Definition to match with')
+  })).nullable().describe('Pairs of words and definitions for matching questions (null if not applicable)')
 });
 
 export const QuizResult = z.object({

@@ -5,6 +5,7 @@ import { LightReading } from '../types';
 import { BackLink } from '../components/ui/BackLink';
 import { Button } from '../components/ui/Button';
 import { FaClock, FaBookOpen } from 'react-icons/fa';
+import { apiService } from '../services/api';
 
 export const ReadingPage: React.FC = () => {
   const { listId } = useParams<{ listId: string }>();
@@ -29,14 +30,26 @@ export const ReadingPage: React.FC = () => {
       }
       setLoading(false);
     } else {
-      toast({
-        title: 'No reading data found',
-        description: 'Please generate a new reading from the word list.',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
-      navigate(`/lists/${listId}`);
+      const fetchReading = async () => {
+        try {
+          const readingData = await apiService.generateLightReading(listId || 'all', 'intermediate');
+          setReading(readingData);
+          setListName(listId === 'all' ? 'All words' : 'Your List');
+        } catch (e: any) {
+          toast({
+            title: 'Failed to generate reading',
+            description: e?.response?.data?.message || 'Could not fetch reading data.',
+            status: 'error',
+            duration: 3000,
+            isClosable: true,
+          });
+          navigate(listId === 'all' ? '/lists' : `/lists/${listId}`);
+        } finally {
+          setLoading(false);
+        }
+      };
+      
+      fetchReading();
     }
   }, [location.state, listId, navigate, toast]);
 
@@ -77,7 +90,7 @@ export const ReadingPage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto pb-32">
-      <BackLink to={`/lists/${listId}`} className="mb-12">Library</BackLink>
+      <BackLink to={listId === 'all' ? '/lists' : `/lists/${listId}`} className="mb-12">Library</BackLink>
 
       <div className="mb-10">
         <div className="flex items-center gap-3 mb-4">
@@ -139,10 +152,10 @@ export const ReadingPage: React.FC = () => {
       </div>
 
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        <Button variant="ghost" onClick={() => navigate(`/lists/${listId}`)} className="w-full sm:w-auto text-[var(--foreground)] font-medium">
+        <Button variant="ghost" onClick={() => navigate(listId === 'all' ? '/lists' : `/lists/${listId}`)} className="w-full sm:w-auto text-[var(--foreground)] font-medium">
           ← Back to library
         </Button>
-        <Button variant="secondary" onClick={() => navigate(`/learn/${listId}`)} className="w-full sm:w-auto !rounded-lg bg-[var(--surface-alt)] border-transparent shadow-none font-medium text-[var(--text-secondary)] hover:text-[var(--foreground)]">
+        <Button variant="secondary" onClick={() => navigate(listId === 'all' ? '/lists' : `/learn/${listId}`)} className="w-full sm:w-auto !rounded-lg bg-[var(--surface-alt)] border-transparent shadow-none font-medium text-[var(--text-secondary)] hover:text-[var(--foreground)]">
           Practice these words
         </Button>
       </div>

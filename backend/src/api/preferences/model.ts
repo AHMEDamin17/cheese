@@ -6,6 +6,9 @@ export interface IUserPreferences extends Document {
   exerciseTypes: ExerciseTypePreferences;
   baseLanguage: string;
   targetLanguage: string;
+  exp: number;
+  level: number;
+  dailyGoal: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,6 +36,18 @@ const userPreferencesSchema = new Schema<IUserPreferences>({
     type: String,
     required: true,
     default: 'en' // English as default target language
+  },
+  exp: {
+    type: Number,
+    default: 0
+  },
+  level: {
+    type: Number,
+    default: 1
+  },
+  dailyGoal: {
+    type: Number,
+    default: 15
   }
 }, {
   timestamps: true

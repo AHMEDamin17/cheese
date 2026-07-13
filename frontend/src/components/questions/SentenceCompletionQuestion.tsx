@@ -15,27 +15,53 @@ export const SentenceCompletionQuestion: React.FC<SentenceCompletionQuestionProp
   onAnswerChange,
   isAnswered
 }) => {
-  const optionsToRender = question.options && question.optionLabels
-    ? question.options.map((option, index) => ({
-        label: question.optionLabels![index],
-        text: option
-      }))
-    : (question.options ? question.options.map((option, index) => ({
-        label: String.fromCharCode(65 + index), // A, B, C, D
-        text: option
-      })) : []);
+  const optionsToRender = (() => {
+    if (!question.options) return [];
+    
+    // Check if the AI accidentally swapped options and optionLabels
+    const hasLabels = question.optionLabels && question.optionLabels.length === question.options.length;
+    const isSwapped = hasLabels && question.optionLabels![0].length > 5 && question.options[0].length <= 2;
+    
+    if (hasLabels) {
+      return question.options.map((option, index) => ({
+        label: isSwapped ? option : question.optionLabels![index],
+        text: isSwapped ? question.optionLabels![index] : option
+      }));
+    }
+    
+    return question.options.map((option, index) => ({
+      label: String.fromCharCode(65 + index), // A, B, C, D
+      text: option
+    }));
+  })();
+
+  const hasLabels = question.optionLabels && question.optionLabels.length === (question.options?.length || 0);
+  const isSwapped = hasLabels && question.optionLabels![0].length > 5 && (question.options?.[0].length || 0) <= 2;
+
+  const correctLabel = (() => {
+    if (!question.options) return question.correctAnswer;
+    
+    if (hasLabels) {
+      const targetOptions = isSwapped ? question.optionLabels! : question.options;
+      const targetLabels = isSwapped ? question.options : question.optionLabels!;
+      
+      const idx = targetOptions.indexOf(question.correctAnswer);
+      if (idx !== -1) return targetLabels[idx];
+      
+      return question.correctAnswer;
+    }
+    
+    const idx = question.options.indexOf(question.correctAnswer);
+    if (idx !== -1) return String.fromCharCode(65 + idx);
+    
+    return question.correctAnswer;
+  })();
 
   const getOptionState = (label: string) => {
     if (!isAnswered) {
       return selectedAnswer === label ? 'selected' : 'default';
     }
     
-    const correctLabel = question.options && question.optionLabels 
-      ? question.optionLabels[question.options.indexOf(question.correctAnswer)]
-      : (question.options && question.options.indexOf(question.correctAnswer) !== -1 
-          ? String.fromCharCode(65 + question.options.indexOf(question.correctAnswer)) 
-          : question.correctAnswer);
-      
     if (label === correctLabel) return 'correct';
     if (selectedAnswer === label) return 'incorrect';
     return 'disabled';

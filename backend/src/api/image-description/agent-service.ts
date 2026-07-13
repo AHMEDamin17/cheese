@@ -1,5 +1,5 @@
 import { run } from '@openai/agents';
-import { imageAnalysisAgent, imageGenerationAgent, contextualImageAgent } from '../../agents';
+import { imageAnalysisAgent, contextualImageAgent } from '../../agents';
 import { ImageGenerationResultType } from '../../agents/image-generation-agent/schemas';
 import { ImageAnalysisResultType } from '../../agents/image-analysis-agent/schemas';
 import { ContextualImageResultType } from '../../agents/contextual-image-agent/schemas';
@@ -81,27 +81,86 @@ export class ImageDescriptionAgentService {
   }
 
   async generateAIImage(context: string, sessionId: string): Promise<ImageGenerationResultType> {
-    const imagePrompt = `Generate an AI image for the context "${context}" with session ID ${sessionId}. You MUST respond with ONLY a valid JSON object matching this schema: { "id": "string", "url": "string", "alt_description": "string", "description": "string", "prompt": "string", "source": "dall-e" }`;
-    
     try {
-      const imageResponse = await run(imageGenerationAgent, imagePrompt);
-      return this.parseOutput<ImageGenerationResultType>(imageResponse.finalOutput);
+      const { openai, DEFAULT_MODEL } = await import('../../config/openai');
+      let enhancedPrompt = context;
+      try {
+        const llmResponse = await openai.chat.completions.create({
+          model: DEFAULT_MODEL,
+          messages: [{
+            role: 'user',
+            content: `Create a vivid 1-sentence scene description for image generation showing: "${context}". Show typical objects, tools, and activities. Respond with ONLY the scene description, no explanations.`
+          }],
+          temperature: 0.4,
+          max_tokens: 100
+        });
+        const scene = llmResponse.choices[0]?.message?.content?.trim();
+        if (scene) enhancedPrompt = scene;
+      } catch (llmErr) {
+        console.warn('LLM prompt enhancement failed, using raw context:', llmErr);
+      }
+
+      // Use 512x512 for a faster download + encode cycle (vs 1024x1024)
+      const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(enhancedPrompt)}?width=512&height=512&nologo=true`;
+      const imageId = `pollinations_${sessionId}_${Date.now()}`;
+
+      // Fetch server-side with retry on 429 (rate limit) — browser cannot load pollinations URLs directly
+      let finalUrl = imageUrl;
+      const MAX_RETRIES = 3;
+      const RETRY_DELAYS_MS = [2000, 4000, 8000];
+
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        try {
+          const imgRes = await fetch(imageUrl);
+
+          if (imgRes.status === 429) {
+            const waitMs = RETRY_DELAYS_MS[attempt];
+            console.warn(`[ImageAgent] 429 rate limit hit. Retrying in ${waitMs / 1000}s... (attempt ${attempt + 1}/${MAX_RETRIES})`);
+            await new Promise(resolve => setTimeout(resolve, waitMs));
+            continue; // retry
+          }
+
+          if (!imgRes.ok) throw new Error(`Pollinations returned ${imgRes.status}`);
+
+          const buffer = await imgRes.arrayBuffer();
+          const base64 = Buffer.from(buffer).toString('base64');
+          const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+          finalUrl = `data:${contentType};base64,${base64}`;
+          console.log(`[ImageAgent] Image encoded successfully (${Math.round(buffer.byteLength / 1024)}KB) on attempt ${attempt + 1}`);
+          break; // success — exit loop
+
+        } catch (e) {
+          if (attempt === MAX_RETRIES - 1) {
+            console.warn('[ImageAgent] All retries exhausted, falling back to raw URL:', e);
+          } else {
+            console.warn(`[ImageAgent] Fetch error on attempt ${attempt + 1}, retrying:`, e);
+          }
+        }
+      }
+
+      return {
+        id: imageId,
+        url: finalUrl,
+        alt_description: `A detailed scene showing ${context}`,
+        description: `AI-generated image depicting ${context}`,
+        prompt: enhancedPrompt,
+        source: 'dall-e'
+      };
     } catch (e) {
-      console.error('Failed to generate or parse AI image. Raw error was:', e);
-      
-      // Fallback to manually generating the image URL via pollinations if the agent fails
-      const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent('A detailed scene showing ' + context)}?width=1024&height=1024&nologo=true`;
-      console.log('Using fallback image URL:', fallbackUrl);
+      console.error('[ImageAgent] generateAIImage failed:', e);
+      const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent('A detailed scene showing ' + context)}?width=512&height=512&nologo=true`;
       return {
         id: `fallback_${Date.now()}`,
         url: fallbackUrl,
         alt_description: `A detailed scene showing ${context}`,
         description: `AI-generated image depicting ${context}`,
         prompt: context,
-        source: 'pollinations'
-      } as unknown as ImageGenerationResultType;
+        source: 'dall-e'
+      };
     }
   }
+
+
 
   async analyzeDescription(userDescription: string, imageUrl: string, context: string, baseLanguage: string, targetLanguage: string): Promise<ImageAnalysisResultType> {
     const analysisPrompt = `Analyze this image and user description:
@@ -145,6 +204,53 @@ Examine the image carefully and provide vocabulary improvement suggestions. You 
     ]);
     
     return this.parseOutput<ImageAnalysisResultType>(analysis.finalOutput);
+  }
+
+  async analyzeDiscoverPractice(userDescription: string, imageUrl: string, context: string, baseLanguage: string, targetLanguage: string, knownWords: string[]): Promise<import('../../agents/image-analysis-agent/schemas').DiscoverPracticeAnalysisResultType> {
+    const analysisPrompt = `Analyze this image and the user's description.
+
+User Description: "${userDescription.trim()}"
+Topic Context: ${context}
+Base Language: ${baseLanguage}
+Target Language: ${targetLanguage}
+User's Known Vocabulary Words: ${knownWords.length > 0 ? knownWords.join(', ') : 'None'}
+
+Examine the user's description. Evaluate their writing based on the topic. 
+Check if they correctly used any of their "Known Vocabulary Words". If so, list them with a review.
+Identify new, advanced, or relevant vocabulary words they used that are NOT in their Known Vocabulary list, or words they *should* have used. 
+
+You MUST respond with ONLY a valid JSON object matching this exact schema:
+{
+  "feedback": "Overall feedback on their writing and relation to the topic",
+  "existing_words_used": [ { "word": "known word from their list used", "review": "how well they used it" } ],
+  "new_words": [ { "word": "new word to learn", "meaning": "meaning in base language", "example": "example in target language", "difficulty_level": "basic|intermediate|advanced" } ]
+}`;
+    
+    let finalImageUrl = imageUrl;
+    if (imageUrl.startsWith('http')) {
+      try {
+        const imgRes = await fetch(imageUrl);
+        const buffer = await imgRes.arrayBuffer();
+        const base64 = Buffer.from(buffer).toString('base64');
+        const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+        finalImageUrl = `data:${contentType};base64,${base64}`;
+      } catch (e) {
+        console.warn('Failed to fetch image for base64 conversion, falling back to URL', e);
+      }
+    }
+
+    const analysis = await run(imageAnalysisAgent, [
+      { 
+        type: 'message',
+        role: 'user',
+        content: [
+          { type: 'input_text', text: analysisPrompt },
+          { type: 'input_image', image: finalImageUrl }
+        ]
+      }
+    ]);
+    
+    return this.parseOutput<import('../../agents/image-analysis-agent/schemas').DiscoverPracticeAnalysisResultType>(analysis.finalOutput);
   }
 }
 

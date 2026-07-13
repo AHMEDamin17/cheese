@@ -10,11 +10,11 @@ const promptContent = fs.readFileSync(promptPath, 'utf-8');
 export const examplesAgent = new Agent({
   name: 'Examples Agent',
   instructions: promptContent,
-  // outputType: ExamplesResult,
+  outputType: ExamplesResult,
   model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.7,
-    maxTokens: 800
+    maxTokens: 1500
   }
 });
 

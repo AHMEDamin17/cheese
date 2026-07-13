@@ -1,0 +1,202 @@
+{
+  "pbtResults": {
+    "1. Write bug condition exploration test": {
+      "status": "passed",
+      "failingExample": "All 26 tests fail on unfixed code as expected, confirming all four bug categories:\n\nCategory A (6 failures): outputType commented out in definition-agent, vocabulary-agent, exercise-agent, similar-words-agent, reading-agent, examples-agent. Example: \"Received: undefined\" — no active outputType line found in any agent source.\n\nCategory B (9 failures): \n- reading-agent/prompt.md Response Format contains \"passage\", \"wordCount\", \"difficulty\" instead of \"text\", \"highlighted_words\", \"word_count\", \"difficulty_level\", \"theme\".\n- examples-agent/prompt.md Response Format contains \"explanation\" instead of \"context_note\".\n\nCategory C (8 failures):\n- vocabulary-agent/index.ts uses getCerebrasModel('zai-glm-4.7') — invalid Cerebras model name.\n- exercise-agent/index.ts model is 'llama-3.1-8b-instant' not 'llama-3.3-70b-versatile'.\n- definition-agent/index.ts maxTokens is 200 (below 500 threshold).\n- similar-words-agent/index.ts maxTokens is 1200 (below 2000 threshold).\n\nCategory D (3 failures):\n- config.ts getCerebrasModel() has no API key guard (no throw on missing CEREBRAS_API_KEY).\n- cerebrasModelCache declared as plain Record<string, any> with no size bound.\n- No bounded cache implementation (no BoundedCache, MAX_CACHE_SIZE, or eviction logic).",
+      "lastRunTimestamp": 1783936195738
+    },
+    "2. Write preservation property tests (BEFORE implementing fix)": {
+      "status": "passed",
+      "lastRunTimestamp": 1783936368196
+    }
+  },
+  "executionHistory": {
+    "1. Write bug condition exploration test": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935818123
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935827720
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936215848
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819345
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936219671
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936386415
+      }
+    ],
+    "3.1 Harden `getCerebrasModel()` and improve `config.ts` infrastructure": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819445
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936394806
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936530741
+      }
+    ],
+    "3.2 Fix vocabulary-agent model name": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819565
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936538803
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936603021
+      }
+    ],
+    "3.2 Verify bug condition exploration test now passes": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819650
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936613656
+      }
+    ],
+    "3.3 Fix definition-agent token limit and enable outputType": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819716
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936626788
+      }
+    ],
+    "3.3 Verify preservation tests still pass": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819777
+      },
+      {
+        "executionId": "ec662806-e34a-4b85-be78-39b640ecf08e",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783945268535
+      }
+    ],
+    "3.4 Fix exercise-agent model, prompt schema, and enable outputType": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819845
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936631554
+      }
+    ],
+    "3.5 Fix quiz-agent model, add prompt Response Format section, and enable outputType": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819931
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936635831
+      }
+    ],
+    "3.6 Fix reading-agent model, prompt schema, and enable outputType": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935819977
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936640169
+      }
+    ],
+    "3.7 Fix examples-agent prompt schema, token limit, and enable outputType": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935820031
+      },
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783936644257
+      }
+    ],
+    "3.8 Fix similar-words-agent model, token limit, and enable outputType": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935820099
+      }
+    ],
+    "3.9 Fix validation-agent schema, token limit, and enable outputType": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935820189
+      }
+    ],
+    "3.10 Fix language-validation-agent token limit and enable outputType": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935820265
+      }
+    ],
+    "3.11 Add retry and fallback for vision agents (image-analysis-agent and contextual-image-agent)": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935820340
+      }
+    ],
+    "4. Checkpoint — Ensure all tests pass": [
+      {
+        "executionId": "d636d5be-9662-4478-a901-577f77503be1",
+        "chatSessionId": "sess_b6558568-b105-44ed-ba16-0fb87f76bcad",
+        "timestamp": 1783935820421
+      }
+    ]
+  }
+}

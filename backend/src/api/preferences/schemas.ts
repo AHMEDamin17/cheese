@@ -10,6 +10,9 @@ export const updatePreferencesSchema = {
       sentence_completion: z.boolean().optional()
     }).optional(),
     baseLanguage: z.string().optional(),
-    targetLanguage: z.string().optional()
+    targetLanguage: z.string().optional(),
+    exp: z.number().optional(),
+    level: z.number().optional(),
+    dailyGoal: z.number().optional()
   })
 };

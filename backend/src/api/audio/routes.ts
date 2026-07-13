@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { body, query, param, validationResult } from 'express-validator';
 import rateLimit from 'express-rate-limit';
-import { elevenLabsService, AudioGenerationRequest } from '../../services/elevenlabs';
+import { googleTtsService } from '../../services/google-tts';
+import { AudioGenerationRequest } from '../../services/elevenlabs'; // Still using interfaces from here
 
 const router = Router();
 
@@ -67,8 +68,8 @@ router.post('/generate',
       const { text, voice, language, speed } = req.body as AudioGenerationRequest;
       const userId = req.headers['user-id'] as string;
 
-      // Generate audio with user preference integration
-      const result = await elevenLabsService.generateAudio({
+      // Generate audio with user preference integration using Google TTS
+      const result = await googleTtsService.generateAudio({
         text,
         voice,
         language,
@@ -119,8 +120,8 @@ router.get('/cache/:cacheKey',
 
       const { cacheKey } = req.params;
 
-      // Get cached audio
-      const audioBuffer = elevenLabsService.getCachedAudio(cacheKey);
+      // Get cached audio using Google TTS service
+      const audioBuffer = googleTtsService.getCachedAudio(cacheKey);
       
       if (!audioBuffer) {
         return res.status(404).json({
@@ -178,7 +179,7 @@ router.get('/voices',
       const { language } = req.query;
 
       // Get available voices
-      const voices = await elevenLabsService.getAvailableVoices(language as string);
+      const voices = await googleTtsService.getAvailableVoices(language as string);
 
       res.json({
         success: true,
@@ -241,7 +242,7 @@ router.post('/word-pronunciation',
       }
 
       // Generate audio with user language preferences
-      const result = await elevenLabsService.generateAudio({
+      const result = await googleTtsService.generateAudio({
         text,
         language, // Will use user's target language if not specified
         speed: 0.9, // Slightly slower for word pronunciation
@@ -301,14 +302,14 @@ router.post('/sentence-pronunciation',
         });
       }
 
-      const { sentence, language, speed = 1.0 } = req.body;
+      const { sentence, language, speed } = req.body;
       const userId = req.headers['user-id'] as string;
 
-      // Generate audio with user language preferences
-      const result = await elevenLabsService.generateAudio({
+      // Generate audio using sentence context
+      const result = await googleTtsService.generateAudio({
         text: sentence,
-        language, // Will use user's target language if not specified
-        speed,
+        language,
+        speed: speed || 1.0,
         userId,
       });
 
@@ -318,7 +319,7 @@ router.post('/sentence-pronunciation',
           ...result,
           sentence,
           language,
-          speed,
+          speed: speed || 1.0,
         },
       });
     } catch (error) {

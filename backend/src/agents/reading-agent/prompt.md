@@ -49,5 +49,5 @@ Create reading passages that serve as effective vocabulary reinforcement tools w
 ## Response Format
 You MUST respond with a valid JSON object. Do not include any conversational text or markdown formatting outside the JSON object. Use the following schema:
 ```json
-{"title": "string", "passage": "string", "translation": "string", "wordCount": 123, "difficulty": "string"}
+{"title": "string", "text": "string", "highlighted_words": [{"word": "string", "definition": "string", "position": null}], "word_count": 123, "difficulty_level": "string", "theme": "string"}
 ```

@@ -16,3 +16,16 @@ export const ImageAnalysisResult = z.object({
 });
 
 export type ImageAnalysisResultType = z.infer<typeof ImageAnalysisResult>;
+
+export const ExistingWordUsed = z.object({
+  word: z.string().describe('The known word the user used'),
+  review: z.string().describe('Feedback on how well they used this word in context')
+});
+
+export const DiscoverPracticeAnalysisResult = z.object({
+  feedback: z.string().describe('Overall feedback on their writing and relation to the topic'),
+  existing_words_used: z.array(ExistingWordUsed).describe('Words from their known vocabulary that they used successfully'),
+  new_words: z.array(VocabularyRecommendation).describe('New advanced words they used, or words they should learn for this topic')
+});
+
+export type DiscoverPracticeAnalysisResultType = z.infer<typeof DiscoverPracticeAnalysisResult>;

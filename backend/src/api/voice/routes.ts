@@ -4,6 +4,9 @@ import rateLimit from 'express-rate-limit';
 import { openai } from '../../config/openai';
 import { getUserLanguages } from '../../utils/getUserLanguages';
 import { WordList } from '../lists/model';
+import { Word } from '../words/model';
+import mongoose from 'mongoose';
+import { AccessToken } from 'livekit-server-sdk';
 
 const router = Router();
 
@@ -95,6 +98,60 @@ router.post('/session',
 
 
 /**
+ * GET /api/voice/token
+ * Generate LiveKit access token for multimodal agent
+ */
+router.get('/token', async (req: Request, res: Response) => {
+  try {
+    const listId = req.query.listId as string;
+    const userId = req.headers['user-id'] as string || 'anonymous';
+    
+    if (!listId) {
+      return res.status(400).json({ error: 'List ID is required' });
+    }
+
+    const { LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;
+    if (!LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) {
+      return res.status(500).json({ error: 'LiveKit credentials not configured' });
+    }
+
+    // Get user's language preferences
+    const userLanguages = await getUserLanguages(userId);
+    
+    // Get list context
+    const wordList = await WordList.findById(listId);
+    if (!wordList) {
+      return res.status(404).json({ error: 'Word list not found' });
+    }
+
+    const roomName = `room-${userId}-${Date.now()}`;
+    const participantIdentity = `user-${userId}`;
+
+    const metadata = JSON.stringify({
+      targetLanguage: userLanguages.targetLanguage,
+      baseLanguage: userLanguages.baseLanguage,
+      context: wordList.context || wordList.description || wordList.name
+    });
+
+    const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
+      identity: participantIdentity,
+      metadata: metadata
+    });
+    
+    at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true });
+
+    res.json({
+      token: await at.toJwt(),
+      roomName: roomName
+    });
+  } catch (error) {
+    console.error('Failed to generate LiveKit token:', error);
+    res.status(500).json({ error: 'Failed to generate token' });
+  }
+});
+
+
+/**
  * POST /api/voice/chat
  * Turn-based chat for POC (replaces Realtime API)
  */
@@ -110,12 +167,40 @@ router.post('/chat',
       const { message, history = [], context } = req.body;
       const userId = req.headers['user-id'] as string;
       
+      let wordsContext = '';
+      if (context?.listId) {
+        const words = await Word.find({ 
+          ownedByLists: { $elemMatch: { listId: context.listId } } 
+        });
+        
+        if (words && words.length > 0) {
+          const wordsList = words.map(w => {
+            const listContext = w.ownedByLists.find((ctx: any) => ctx.listId.toString() === context.listId);
+            return `- ${w.value} ${listContext?.meaning ? '(' + listContext.meaning + ')' : ''}`;
+          }).join('\n');
+          wordsContext = `\nThe vocabulary words in this list are:\n${wordsList}\n\nYou should act as a conversation partner and language tutor. Try to naturally weave these vocabulary words into the conversation, ask questions that encourage the user to use them, and gently correct their usage if appropriate.`;
+        }
+      }
+      
+      const targetLang = context?.userLanguages?.targetLanguage || 'English';
+      const baseLang = context?.userLanguages?.baseLanguage || 'English';
+      
       const systemMessage = `You are a helpful language learning tutor. 
 Context: ${context?.listName || 'General vocabulary'}. 
 Description: ${context?.description || 'None'}.
-Base Language: ${context?.userLanguages?.baseLanguage || 'English'}.
-Target Language: ${context?.userLanguages?.targetLanguage || 'English'}.
-Keep your answers brief and conversational, suitable for voice synthesis.`;
+Base Language: ${baseLang}.
+CRITICAL RULES:
+1. You MUST formulate your conversational response ONLY in the Target Language (${targetLang}).
+2. Focus your conversation heavily on the provided vocabulary words. Ask questions that encourage the user to practice them.
+3. If the user has demonstrated understanding of the current words or completed practicing them, you MUST proactively introduce NEW, related words.
+4. Whenever you introduce a new word that is NOT in the vocabulary list, you MUST explicitly ask the user: "Shall I add [word] to your vocabulary list?". Do this via NORMAL conversational text. DO NOT use a tool call or function to ask this question. Only use the \`add_word_to_list\` tool AFTER the user explicitly answers "yes".
+5. Keep your answers brief, natural, and conversational. Do not use markdown formatting or special characters in the spoken text.
+6. TRANSLATION FORMAT: After writing your conversational response in ${targetLang}, you MUST provide an English (${baseLang}) translation of what you just said. Separate your target language response and your translation using exactly three dashes "---" on a new line.
+
+Example response:
+Bonjour, comment allez-vous aujourd'hui ? Voulez-vous que j'ajoute le mot "digital" à votre liste ?
+---
+Hello, how are you today? Shall I add the word "digital" to your list?`;
 
       // Sanitize history to prevent prompt injection
       const sanitizedHistory = Array.isArray(history)
@@ -124,21 +209,157 @@ Keep your answers brief and conversational, suitable for voice synthesis.`;
             .map((msg: any) => ({ role: msg.role, content: msg.content }))
         : [];
 
-      const messages = [
+      const messages: any[] = [
         { role: 'system', content: systemMessage },
         ...sanitizedHistory,
         { role: 'user', content: message }
       ];
 
-      const response = await openai.chat.completions.create({
+      const tools = [
+        {
+          type: 'function',
+          function: {
+            name: 'add_word_to_list',
+            description: 'Adds a new word to the user\'s current vocabulary list. Call this ONLY AFTER asking the user and receiving their explicit permission (e.g. they say "Yes" or "Please add it").',
+            parameters: {
+              type: 'object',
+              properties: {
+                word: { type: 'string', description: `The new vocabulary word in ${targetLang}` },
+                meaning: { type: 'string', description: `The meaning of the word in ${baseLang}` }
+              },
+              required: ['word', 'meaning']
+            }
+          }
+        }
+      ];
+
+      let response = await openai.chat.completions.create({
         model: 'llama-3.1-8b-instant', // POC fallback
         messages,
+        tools: tools as any,
+        tool_choice: 'auto'
       });
+
+      let responseMessage = response.choices[0].message;
+
+      // Handle tool calls
+      if (responseMessage.tool_calls && responseMessage.tool_calls.length > 0) {
+        messages.push(responseMessage); // append assistant's tool call message
+
+        for (const toolCall of responseMessage.tool_calls) {
+          if (toolCall.function.name === 'add_word_to_list') {
+            try {
+              const args = JSON.parse(toolCall.function.arguments);
+              const listIdStr = context?.listId;
+              
+              if (listIdStr && args.word && args.meaning) {
+                const normalizedValue = args.word.toLowerCase().trim();
+                let wordDoc = await Word.findOne({ value: normalizedValue });
+                
+                if (wordDoc) {
+                  if (!wordDoc.ownedByLists.some(ctx => ctx.listId.toString() === listIdStr)) {
+                    wordDoc.ownedByLists.push({ listId: new mongoose.Types.ObjectId(listIdStr), meaning: args.meaning, learnedPoint: 0 });
+                    await wordDoc.save();
+                  }
+                } else {
+                  await Word.create({
+                    value: normalizedValue,
+                    ownedByLists: [{ listId: new mongoose.Types.ObjectId(listIdStr), meaning: args.meaning, learnedPoint: 0 }]
+                  });
+                }
+                
+                messages.push({
+                  role: 'tool',
+                  tool_call_id: toolCall.id,
+                  content: JSON.stringify({ success: true, message: `Word '${args.word}' successfully added to list.` })
+                });
+              } else {
+                messages.push({
+                  role: 'tool',
+                  tool_call_id: toolCall.id,
+                  content: JSON.stringify({ success: false, message: 'Missing listId, word, or meaning.' })
+                });
+              }
+            } catch (err) {
+              console.error('Tool call error:', err);
+              messages.push({
+                role: 'tool',
+                tool_call_id: toolCall.id,
+                content: JSON.stringify({ success: false, error: 'Internal error executing tool' })
+              });
+            }
+          }
+        }
+
+        // Second call to get the final spoken response after tool execution
+        response = await openai.chat.completions.create({
+          model: 'llama-3.1-8b-instant',
+          messages,
+          tools: tools as any
+        });
+        
+        responseMessage = response.choices[0].message;
+      }
+
+      let finalContent = responseMessage.content || '';
+      
+      // Some LLM providers leak tool calls directly into the content string
+      // Format: Function=add_word_to_list>{"word": "...", "meaning": "..."}</function>
+      const leakedFunctionMatch = finalContent.match(/Function=([a-zA-Z0-9_]+)>(\{.*?\})<\/function>/s);
+      if (leakedFunctionMatch) {
+        const [fullMatch, funcName, argsStr] = leakedFunctionMatch;
+        finalContent = finalContent.replace(fullMatch, '').trim(); // Remove it from spoken text
+        
+        if (funcName === 'add_word_to_list') {
+          try {
+            const args = JSON.parse(argsStr);
+            const listIdStr = context?.listId;
+            
+            if (listIdStr && args.word && args.meaning) {
+              const normalizedValue = args.word.toLowerCase().trim();
+              let wordDoc = await Word.findOne({ value: normalizedValue });
+              
+              if (wordDoc) {
+                if (!wordDoc.ownedByLists.some(ctx => ctx.listId.toString() === listIdStr)) {
+                  wordDoc.ownedByLists.push({ listId: new mongoose.Types.ObjectId(listIdStr), meaning: args.meaning, learnedPoint: 0 });
+                  await wordDoc.save();
+                }
+              } else {
+                await Word.create({
+                  value: normalizedValue,
+                  ownedByLists: [{ listId: new mongoose.Types.ObjectId(listIdStr), meaning: args.meaning, learnedPoint: 0 }]
+                });
+              }
+            }
+          } catch (err) {
+            console.error('Failed to parse or execute leaked tool call:', err);
+          }
+        }
+      }
+
+      let reply = finalContent;
+      let translation = undefined;
+
+      // Extract translation if separated by ---
+      const parts = finalContent.split('\n---\n');
+      if (parts.length >= 2) {
+        reply = parts[0].trim();
+        translation = parts[1].trim();
+      } else {
+        // Fallback if the LLM uses a different separator or just puts it at the end
+        const fallbackParts = finalContent.split('---');
+        if (fallbackParts.length >= 2) {
+          reply = fallbackParts[0].trim();
+          translation = fallbackParts[1].trim();
+        }
+      }
 
       res.json({
         success: true,
         data: {
-          reply: response.choices[0].message.content,
+          reply: reply,
+          translation: translation,
+          targetLanguage: targetLang
         }
       });
     } catch (error) {

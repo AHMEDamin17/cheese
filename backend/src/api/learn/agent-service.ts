@@ -1,6 +1,6 @@
 import { run } from '@openai/agents';
 import { exerciseAgent } from '../../agents';
-import { ExerciseResultType, ExerciseType } from '../../agents/exercise-agent/schemas';
+import { ExerciseResultType, ExerciseType, ExerciseWithId } from '../../agents/exercise-agent/schemas';
 
 export class LearnAgentService {
   private tryParseTruncatedJSON(jsonStr: string): any {
@@ -65,7 +65,7 @@ export class LearnAgentService {
     exerciseTypes: string[], 
     baseLanguage: string, 
     targetLanguage: string
-  ): Promise<ExerciseType[]> {
+  ): Promise<ExerciseWithId[]> {
     const wordsContext = words.map(w => `${w.value}: ${w.meaning}`).join('\n');
     const prompt = `Create learning exercises for these ${targetLanguage} vocabulary words for ${baseLanguage}-speaking learners:
 
@@ -80,10 +80,18 @@ Create exactly ${words.length} exercises (one per word).
     try {
       const response = await run(exerciseAgent, prompt);
       const result = this.parseOutput<ExerciseResultType>(response.finalOutput);
-      return result.exercises;
+      
+      const exercisesWithIds = result.exercises.map(exercise => {
+        const matchingWord = words.find(w => w.value.toLowerCase() === exercise.word.toLowerCase());
+        return {
+          ...exercise,
+          wordId: matchingWord?.id || null
+        };
+      });
+      return exercisesWithIds;
     } catch (error) {
       console.error('Learning exercise generation failed. Returning static fallback exercises.', error);
-      const fallbackExercises: ExerciseType[] = words.map((w) => {
+      const fallbackExercises: ExerciseWithId[] = words.map((w) => {
         const rawOptions = [
           w.meaning,
           `To build something related to ${context}`,
@@ -97,6 +105,7 @@ Create exactly ${words.length} exercises (one per word).
         const correctAnswer = options[correctIdx];
 
         return {
+          wordId: w.id,
           type: 'multiple_choice',
           word: w.value,
           question: `What is the meaning of the word "${w.value}" in English?`,
@@ -107,7 +116,7 @@ Create exactly ${words.length} exercises (one per word).
           hint: `It has to do with "${context}"`,
           feedback: `"${w.value}" translates to "${w.meaning}".`,
           pairs: null
-        };
+        } as ExerciseWithId;
       });
       return fallbackExercises;
     }

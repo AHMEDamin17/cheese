@@ -9,8 +9,11 @@ import { BackLink } from '../components/ui/BackLink';
 import { Button } from '../components/ui/Button';
 import { ProgressTrack } from '../components/ui/ProgressTrack';
 import { Pill } from '../components/ui/Pill';
-import { FaVolumeUp, FaPlus, FaSearch } from 'react-icons/fa';
+import { FaVolumeUp, FaPlus, FaSearch, FaTrash } from 'react-icons/fa';
 import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Modal';
+import { PronunciationButton } from '../components/PronunciationButton';
+import { VoiceAgent } from '../agents/voice-agent/component';
 
 export const ListDetail: React.FC = () => {
   const navigate = useNavigate();
@@ -22,17 +25,42 @@ export const ListDetail: React.FC = () => {
   const [words, setWords] = useState<Word[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isVoiceAgentOpen, setIsVoiceAgentOpen] = useState(false);
+  const [userPreferences, setUserPreferences] = useState<UserPreferences | null>(null);
+
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDeleteList = async () => {
+    if (!list) return;
+    if (deleteConfirmName !== list.name) {
+      toast({ title: 'List name does not match', status: 'error', duration: 3000, isClosable: true });
+      return;
+    }
+    setIsDeleting(true);
+    try {
+      await apiService.deleteList(id!);
+      toast({ title: 'List deleted successfully', status: 'success', duration: 3000, isClosable: true });
+      navigate('/lists');
+    } catch {
+      toast({ title: 'Error deleting list', status: 'error', duration: 5000, isClosable: true });
+      setIsDeleting(false);
+    }
+  };
 
   useEffect(() => {
     const fetchListDetails = async () => {
       if (!id) return;
       try {
-        const [listData, wordsData] = await Promise.all([
+        const [listData, wordsData, prefsData] = await Promise.all([
           apiService.getList(id),
-          apiService.getWords(id)
+          apiService.getWords(id),
+          apiService.getPreferences()
         ]);
         setList(listData);
         setWords(wordsData);
+        setUserPreferences(prefsData);
       } catch (error) {
         toast({ title: 'Error loading list', status: 'error', duration: 5000, isClosable: true });
         navigate('/lists');
@@ -67,14 +95,16 @@ export const ListDetail: React.FC = () => {
   if (!list) return null;
 
   const toReviewCount = words.filter(w => (w.learnedPoint || 0) < 50).length;
+  const wordCount = words.length;
+  const averageProgress = words.length > 0 
+    ? Math.round(words.reduce((sum, w) => sum + (w.learnedPoint || 0), 0) / words.length) 
+    : 0;
 
-  let timeAgo = 'Just now';
+  let timeAgo = 'Never';
   if (list.lastReviewedAt) {
     const days = Math.floor((new Date().getTime() - new Date(list.lastReviewedAt).getTime()) / (1000 * 3600 * 24));
     if (days > 0) timeAgo = `${days}d ago`;
     else timeAgo = 'Today';
-  } else {
-    timeAgo = 'Never';
   }
 
   return (
@@ -104,17 +134,36 @@ export const ListDetail: React.FC = () => {
               <span className="opacity-70 mr-1">🎯</span> Quiz yourself
             </Button>
           </Link>
+          <Link to={`/reading/${list.id}`}>
+            <Button variant="secondary" className="!rounded-lg px-6 py-2 bg-[var(--surface-alt)] font-medium shadow-none border-transparent text-[var(--text-secondary)] hover:text-[var(--foreground)]">
+              <span className="opacity-70 mr-1">📖</span> Read
+            </Button>
+          </Link>
+          <Button 
+            variant="secondary" 
+            onClick={() => setIsVoiceAgentOpen(true)}
+            className="!rounded-lg px-6 py-2 bg-[var(--surface-alt)] font-medium shadow-none border-transparent text-[var(--text-secondary)] hover:text-[var(--foreground)]"
+          >
+            <span className="opacity-70 mr-1">🗣️</span> Voice Chat
+          </Button>
+          <button 
+            onClick={() => setIsDeleteModalOpen(true)}
+            className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-red-50 text-[var(--text-muted)] hover:text-red-500 transition-colors ml-2 border border-transparent hover:border-red-100"
+            title="Delete List"
+          >
+            <FaTrash className="text-sm" />
+          </button>
         </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-6 py-6 border-y border-[var(--border)] mb-10">
         <div className="flex flex-col gap-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Words</span>
-          <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{list.wordCount || 0}</span>
+          <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{wordCount}</span>
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Learned</span>
-          <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{list.averageProgress || 0}%</span>
+          <span className="font-serif text-[28px] text-[var(--foreground)] leading-none">{averageProgress}%</span>
           <span className="text-xs text-[var(--text-secondary)]">Average across all words</span>
         </div>
         <div className="flex flex-col gap-1">
@@ -167,11 +216,15 @@ export const ListDetail: React.FC = () => {
               else if (p >= 30) mStatus = "Growing";
 
               return (
-                <div key={word.id} className="grid grid-cols-[minmax(150px,1fr)_minmax(200px,2fr)_minmax(120px,1fr)_minmax(200px,1fr)] gap-4 px-6 py-4 items-center bg-white hover:bg-[var(--surface-alt)] transition-colors">
+                <Link 
+                  to={`/words/${word.id}`} 
+                  key={word.id} 
+                  className="grid grid-cols-[minmax(150px,1fr)_minmax(200px,2fr)_minmax(120px,1fr)_minmax(200px,1fr)] gap-4 px-6 py-4 items-center bg-white hover:bg-[var(--surface-alt)] transition-colors cursor-pointer"
+                >
                   <div className="flex items-center gap-3">
-                    <button className="text-[var(--text-muted)] hover:text-[var(--foreground)] transition-colors">
-                      <FaVolumeUp className="text-sm" />
-                    </button>
+                    <div className="text-[var(--text-muted)] hover:text-[var(--foreground)] transition-colors inline-flex">
+                      <PronunciationButton text={word.value} type="word" size="sm" minimal={true} />
+                    </div>
                     <span className="font-serif text-[17px] text-[var(--foreground)]">{word.value}</span>
                   </div>
                   <div className="text-[14px] text-[var(--foreground)] line-clamp-2 pr-4 leading-relaxed">
@@ -191,7 +244,7 @@ export const ListDetail: React.FC = () => {
                       <span className="text-[13px] font-medium text-[var(--text-secondary)] w-8 text-right">{p}%</span>
                     </div>
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -199,6 +252,58 @@ export const ListDetail: React.FC = () => {
       )}
 
       <AddWordModal isOpen={isOpen} onClose={onClose} onAddWord={handleAddWord} listName={list.name} />
+
+      {/* Delete List Modal */}
+      <Modal isOpen={isDeleteModalOpen} onClose={() => { setIsDeleteModalOpen(false); setDeleteConfirmName(''); }} title="Delete List">
+        <div className="p-6 space-y-6">
+          <div className="p-4 bg-red-50 border border-red-200 rounded-xl">
+            <p className="text-sm text-red-800 font-medium">
+              Warning: This action cannot be undone. This will permanently delete the <strong>{list.name}</strong> list and remove all its words from your library.
+            </p>
+          </div>
+          <div className="space-y-3">
+            <label className="block text-sm font-medium text-[var(--foreground)]">
+              Please type <strong>{list.name}</strong> to confirm.
+            </label>
+            <input
+              type="text"
+              value={deleteConfirmName}
+              onChange={(e) => setDeleteConfirmName(e.target.value)}
+              className="w-full px-4 py-3 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 text-sm shadow-sm"
+              placeholder={list.name}
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4 border-t border-[var(--border)]">
+            <Button variant="ghost" onClick={() => { setIsDeleteModalOpen(false); setDeleteConfirmName(''); }} className="text-[var(--text-secondary)]">
+              Cancel
+            </Button>
+            <Button 
+              variant="primary" 
+              onClick={handleDeleteList}
+              disabled={isDeleting || deleteConfirmName !== list.name}
+              className="!bg-red-600 !border-red-600 hover:!bg-red-700"
+            >
+              {isDeleting ? 'Deleting...' : 'Delete this list'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {isVoiceAgentOpen && list && (
+        <VoiceAgent 
+          isOpen={isVoiceAgentOpen} 
+          onClose={() => setIsVoiceAgentOpen(false)} 
+          config={{
+            listId: list.id,
+            listName: list.name,
+            listContext: list.context,
+            userLanguages: {
+              baseLanguage: userPreferences?.baseLanguage || 'en',
+              targetLanguage: userPreferences?.targetLanguage || 'fr',
+            }
+          }} 
+        />
+      )}
     </div>
   );
 };

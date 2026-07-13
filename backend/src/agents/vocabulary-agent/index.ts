@@ -12,8 +12,8 @@ import { getCerebrasModel } from '../config';
 export const vocabularyAgent = new Agent({
   name: 'Vocabulary Agent',
   instructions: promptContent,
-  // outputType: VocabularyResult,
-  model: getCerebrasModel('zai-glm-4.7'),
+  outputType: VocabularyResult,
+  model: getCerebrasModel('llama3.3-70b'),
   modelSettings: {
     temperature: 0.8,
     maxTokens: 3000

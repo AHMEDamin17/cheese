@@ -12,7 +12,8 @@ import {
   wordIdSchema, 
   wordContextSchema, 
   deleteWordSchema, 
-  validateAnswerSchema 
+  validateAnswerSchema,
+  wordImageSchema
 } from './schemas';
 
 const router = Router();
@@ -203,6 +204,7 @@ router.post('/word/:wordId/similar', openaiRateLimiter, validate(wordContextSche
 
     const { baseLanguage, targetLanguage } = await getUserLanguages(userId);
     const similarWords = await wordAgentService.generateSimilarWords(word.value, wordContext.meaning, context, baseLanguage, targetLanguage);
+    console.log("SIMILAR WORDS API RESPONSE:", JSON.stringify(similarWords, null, 2));
 
     res.json({
       word: word.value,
@@ -221,26 +223,76 @@ router.post('/:listId/light-reading', openaiRateLimiter, validate(listIdSchema),
     const userId = req.headers['user-id'] as string;
     if (!userId) return res.status(400).json({ message: 'User ID is required' });
 
-    const [words, list] = await Promise.all([
-      Word.find({ 'ownedByLists.listId': listId }).lean(),
-      WordList.findOne({ _id: listId, userId }).lean()
-    ]);
+    let words;
+    let listContext = 'General';
 
-    if (!list) return res.status(404).json({ message: 'List not found or unauthorized' });
-
-    if (words.length === 0) {
-      return res.status(400).json({ message: 'No words found in this list' });
+    if (listId === 'all') {
+      const userLists = await WordList.find({ userId }).select('_id').lean();
+      const listIds = userLists.map(l => l._id);
+      
+      words = await Word.aggregate([
+        { $match: { 'ownedByLists.listId': { $in: listIds } } },
+        { $sample: { size: 15 } }
+      ]);
+      
+      if (words.length === 0) return res.status(400).json({ message: 'No words found in your library' });
+      listContext = 'General mixed vocabulary';
+    } else {
+      words = await Word.find({ 'ownedByLists.listId': listId }).lean();
+      const list = await WordList.findOne({ _id: listId, userId }).lean();
+      if (!list) return res.status(404).json({ message: 'List not found or unauthorized' });
+      if (words.length === 0) return res.status(400).json({ message: 'No words found in this list' });
+      listContext = list.context || 'General';
     }
 
     const { baseLanguage, targetLanguage } = await getUserLanguages(userId);
 
     const wordsForReading = words.map(word => {
-      const wordContext = word.ownedByLists.find(ctx => ctx.listId.toString() === listId);
+      let wordContext;
+      if (listId === 'all') {
+        wordContext = word.ownedByLists[0];
+      } else {
+        wordContext = word.ownedByLists.find((ctx: any) => ctx.listId.toString() === listId);
+      }
       return { value: word.value, meaning: wordContext?.meaning || '' };
     });
 
-    const reading = await wordAgentService.generateLightReading(wordsForReading, list.context || 'General', baseLanguage, targetLanguage);
+    const reading = await wordAgentService.generateLightReading(wordsForReading, listContext, baseLanguage, targetLanguage);
     res.json(reading);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/word/:wordId/image', openaiRateLimiter, validate(wordImageSchema), async (req, res, next) => {
+  try {
+    const { wordId } = req.params;
+    const { contextIndex, imageSource } = req.body;
+    const userId = req.headers['user-id'] as string;
+    if (!userId) return res.status(400).json({ message: 'User ID is required' });
+
+    const word = await Word.findById(wordId).lean();
+    if (!word || contextIndex >= word.ownedByLists.length) {
+      return res.status(404).json({ message: 'Word not found or invalid context' });
+    }
+
+    const wordContext = word.ownedByLists[contextIndex];
+    const list = await WordList.findOne({ _id: wordContext.listId, userId }).lean();
+    const context = list?.context || 'General';
+
+    // A rich descriptive context combining the word and its meaning for image generation
+    const visualContext = `The word '${word.value}' meaning '${wordContext.meaning}' in the context of '${context}'`;
+
+    let image;
+    if (imageSource === 'ai') {
+      const { imageDescriptionAgentService } = await import('../image-description/agent-service');
+      image = await imageDescriptionAgentService.generateAIImage(visualContext, userId);
+    } else {
+      const { stockPhotoService } = await import('../image-description/stock-photo-service');
+      image = await stockPhotoService.findStockImage(visualContext, userId);
+    }
+
+    res.json({ image });
   } catch (error) {
     next(error);
   }

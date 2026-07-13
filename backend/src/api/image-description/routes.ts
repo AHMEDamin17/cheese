@@ -82,6 +82,42 @@ router.post('/submit', validate(submitDescriptionSchema), async (req, res) => {
   }
 });
 
+router.post('/analyze-discover-practice', validate(submitDescriptionSchema), async (req, res) => {
+  try {
+    const { context, imageUrl, userDescription } = req.body;
+    const userId = getUserId(req);
+
+    const { baseLanguage, targetLanguage } = await getUserLanguages(userId);
+
+    // Fetch all user's lists
+    const userLists = await WordList.find({ userId }).select('_id').lean();
+    const listIds = userLists.map(l => l._id);
+
+    // Fetch all words the user owns
+    const existingWordsDocs = await Word.find({ 'ownedByLists.listId': { $in: listIds } }).select('value').lean();
+    const knownWords = existingWordsDocs.map(w => w.value);
+
+    console.log("Calling analyzeDiscoverPractice"); 
+
+    const analysis = await imageDescriptionAgentService.analyzeDiscoverPractice(
+      userDescription, 
+      imageUrl, 
+      context || 'General image description', 
+      baseLanguage, 
+      targetLanguage,
+      knownWords
+    );
+
+    res.json({
+      analysis,
+      message: 'Great job! Here\'s your personalized feedback and vocabulary recommendations.'
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to analyze description';
+    res.status(400).json({ error: message });
+  }
+});
+
 router.post('/add-words', validate(addWordsSchema), async (req, res, next) => {
   try {
     const { exerciseId, listId, selectedWords, createNewList } = req.body;

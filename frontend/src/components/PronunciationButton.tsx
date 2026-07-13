@@ -61,7 +61,9 @@ export const PronunciationButton: React.FC<PronunciationButtonProps> = ({
 
   const defaultTooltip = `Listen to pronunciation${type === 'word' ? ` of "${text}"` : ''}${language ? ` in ${language.toUpperCase()}` : ''}`;
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     if (disabled || !text || !text.trim()) return;
 
     if (isPlaying) {

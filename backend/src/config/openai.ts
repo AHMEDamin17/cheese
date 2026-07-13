@@ -13,11 +13,29 @@ export const DEFAULT_MODEL = 'llama-3.1-8b-instant';
 export const VISION_MODEL = 'llama-3.2-90b-vision-preview';
 
 // Custom fetch to strip json_schema for Groq compatibility
-const customFetch = async (url: RequestInfo, options?: RequestInit): Promise<Response> => {
-  if (url.toString().includes('chat/completions') && options && options.body) {
+const customFetch = async (url: RequestInfo | URL, options?: RequestInit): Promise<Response> => {
+  let urlStr = '';
+  if (typeof url === 'string') {
+    urlStr = url;
+  } else if (url instanceof URL) {
+    urlStr = url.toString();
+  } else if (typeof url === 'object' && 'url' in url) {
+    urlStr = (url as any).url;
+  } else {
+    urlStr = String(url);
+  }
+
+  // The body could be in options.body, or if url is a Request it might be url.body
+  let reqOptions = options;
+  if (!options && typeof url === 'object' && 'text' in url) {
+     // we can't easily intercept a native Request object's body without cloning it
+     // but OpenAI SDK usually uses options.body
+  }
+
+  console.log('customFetch called with url:', urlStr);
+  if (urlStr.includes('chat/completions') && reqOptions && reqOptions.body) {
     try {
-      console.log('Intercepted fetch:', typeof options.body);
-      const bodyStr = typeof options.body === 'string' ? options.body : options.body.toString();
+      const bodyStr = typeof reqOptions.body === 'string' ? reqOptions.body : reqOptions.body.toString();
       const body = JSON.parse(bodyStr);
       if (body.response_format?.type === 'json_schema') {
         body.response_format = { type: 'json_object' };

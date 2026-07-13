@@ -21,7 +21,9 @@
     "express": "^4.18.2",
     "express-rate-limit": "^7.1.5",
     "express-validator": "^7.0.1",
+    "google-tts-api": "^2.0.2",
     "helmet": "^7.1.0",
+    "livekit-server-sdk": "^2.17.0",
     "mongoose": "^8.0.0",
     "openai": "^4.24.1",
     "zod": "<=3.25.67"

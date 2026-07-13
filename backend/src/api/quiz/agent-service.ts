@@ -1,6 +1,6 @@
 import { run } from '@openai/agents';
 import { quizAgent } from '../../agents';
-import { QuizResultType, QuestionWithId } from '../../agents/quiz-agent/schemas';
+import { QuestionType, QuizResultType, QuestionWithId } from '../../agents/quiz-agent/schemas';
 
 export class QuizAgentService {
   private tryParseTruncatedJSON(jsonStr: string): any {
@@ -77,11 +77,20 @@ Create exactly ${words.length} questions (one per word).
     
     try {
       const response = await run(quizAgent, prompt);
-      const result = this.parseOutput<QuizResultType>(response.finalOutput);
+      let result = this.parseOutput<any>(response.finalOutput);
+      
+      // Unwrap if Llama 3 returned an array directly or put it inside another key
+      let questionsArray = result.questions;
+      if (Array.isArray(result)) questionsArray = result;
+      if (!questionsArray && result.quiz) questionsArray = result.quiz;
+      
+      if (!questionsArray || !Array.isArray(questionsArray)) {
+        throw new Error('Invalid JSON structure: missing questions array');
+      }
       
       // Map the returned exercises back to include word IDs
-      const questionsWithIds = result.questions.map(question => {
-        const matchingWord = words.find(w => w.value === question.word);
+      const questionsWithIds = questionsArray.map(question => {
+        const matchingWord = words.find(w => w.value.toLowerCase() === question.word.toLowerCase());
         return {
           ...question,
           wordId: matchingWord?.id || null
@@ -99,10 +108,10 @@ Create exactly ${words.length} questions (one per word).
           `An alternative vocabulary term`
         ].sort(() => Math.random() - 0.5);
 
-        const options = ['A', 'B', 'C', 'D'];
-        const optionLabels = rawOptions;
+        const options = rawOptions;
+        const optionLabels = ['A', 'B', 'C', 'D'];
         const correctIdx = rawOptions.indexOf(w.meaning);
-        const correctAnswer = options[correctIdx];
+        const correctAnswer = optionLabels[correctIdx];
 
         return {
           type: 'multiple_choice',
@@ -114,6 +123,7 @@ Create exactly ${words.length} questions (one per word).
           difficulty: 'medium',
           hint: `Think about its usage in "${context}"`,
           feedback: `"${w.value}" means "${w.meaning}".`,
+          pairs: null,
           wordId: w.id
         };
       });

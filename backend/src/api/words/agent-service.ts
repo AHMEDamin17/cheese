@@ -11,6 +11,7 @@ import { ValidationResultType } from '../../agents/validation-agent/schemas';
 import { ExamplesResultType, SentenceExampleType } from '../../agents/examples-agent/schemas';
 import { SimilarWordsResultType } from '../../agents/similar-words-agent/schemas';
 import { ReadingResultType } from '../../agents/reading-agent/schemas';
+
 export class WordAgentService {
   private tryParseTruncatedJSON(jsonStr: string): any {
     let tempStr = jsonStr.trim();
@@ -92,8 +93,12 @@ export class WordAgentService {
     const prompt = `Find similar words and synonyms for the word "${word}" with meaning "${meaning}" in the context of "${context}". Find words in ${targetLanguage} with definitions in ${baseLanguage}.\n\nYou MUST respond with a valid JSON object matching the SimilarWordsResult schema.`;
     
     try {
-      const similarWords = await run(similarWordsAgent, prompt);
-      const result = this.parseOutput<SimilarWordsResultType>(similarWords.finalOutput);
+      const similarWordsResponse = await run(similarWordsAgent, prompt);
+      let result = this.parseOutput<any>(similarWordsResponse.finalOutput);
+      
+      // Unwrap if Llama 3 put it inside a parent key
+      if (result && result.similarWords && !result.synonyms) result = result.similarWords;
+      if (result && result.similar_words && !result.synonyms) result = result.similar_words;
       
       // Ensure required arrays exist
       if (!result) {

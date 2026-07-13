@@ -74,5 +74,43 @@ Create exercises that effectively help learners understand and apply vocabulary 
 ## Response Format
 You MUST respond with a valid JSON object. Do not include any conversational text or markdown formatting outside the JSON object. Use the following schema:
 ```json
-{"exercises": [{"word": "string", "type": "multiple_choice", "question": "string", "options": ["string"], "correctAnswer": "string", "explanation": "string"}]}
+{
+  "exercises": [
+    {
+      "type": "multiple_choice",
+      "word": "string",
+      "question": "string",
+      "options": ["Option1", "Option2", "Option3", "Option4"],
+      "optionLabels": ["A", "B", "C", "D"],
+      "correctAnswer": "A",
+      "difficulty": "easy",
+      "hint": "string",
+      "feedback": "string",
+      "pairs": null
+    }
+  ]
+}
+```
+
+For matching exercises, use:
+```json
+{
+  "exercises": [
+    {
+      "type": "matching",
+      "word": "string",
+      "question": "Match the words with their definitions:",
+      "options": null,
+      "optionLabels": null,
+      "correctAnswer": "word1 - definition1; word2 - definition2",
+      "difficulty": "medium",
+      "hint": "string",
+      "feedback": "string",
+      "pairs": [
+        {"word": "word1", "definition": "definition1"},
+        {"word": "word2", "definition": "definition2"}
+      ]
+    }
+  ]
+}
 ```

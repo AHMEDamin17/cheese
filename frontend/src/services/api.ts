@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { WordList, Word, Exercise, Question, Template, WordDetail, SentenceExample, UserPreferences, ExerciseTypePreferences, ImageDescriptionAnalysis, DescriptionExercise, VocabularyWordsResponse, WordDetailsResponse, LightReading } from '../types';
+import { WordList, Word, Exercise, Question, Template, WordDetail, SentenceExample, UserPreferences, ExerciseTypePreferences, ImageDescriptionAnalysis, DescriptionExercise, VocabularyWordsResponse, WordDetailsResponse, LightReading, DiscoverPracticeAnalysisResult } from '../types';
 
 // Generate or retrieve user ID
 const getUserId = () => {
@@ -21,7 +21,7 @@ const getUserId = () => {
 };
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
+  baseURL: import.meta.env.VITE_API_URL || '',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -98,8 +98,8 @@ export const apiService = {
     api.post(`/api/quiz/${listId}/start`),
   getQuestions: (listId: string): ApiResponse<QuizQuestionsResponse> => 
     api.post(`/api/quiz/${listId}/more`),
-  updateLearnedPoints: (listId: string, results: Array<{wordId: string, correct: boolean}>): ApiResponse<{message: string}> =>
-    api.put(`/api/quiz/${listId}/learned-points`, { results }),
+  updateLearnedPoints: (listId: string, results: Array<{wordId: string, correct: boolean}>, score?: number): ApiResponse<{message: string}> =>
+    api.put(`/api/quiz/${listId}/learned-points`, { results, score }),
 
   // Templates
   getTemplates: (params?: {category?: string, difficulty?: string, search?: string, featured?: boolean}): ApiResponse<Template[]> => 
@@ -118,10 +118,13 @@ export const apiService = {
     meaning: string;
     context: string;
     similar_words: {
-      synonyms: Array<{ word: string; meaning: string; example: string; usage_note?: string }>;
-      interchangeable_words: Array<{ word: string; meaning: string; example: string; usage_note?: string }>;
+      synonyms: Array<{ word: string; meaning?: string; definition?: string; example: string; usage_note?: string }>;
+      interchangeable_words: Array<{ word: string; meaning?: string; definition?: string; example: string; usage_note?: string }>;
     };
   }> => api.post(`/api/lists/word/${wordId}/similar`, { contextIndex }),
+  generateWordImage: (wordId: string, imageSource: 'ai' | 'stock' = 'stock', contextIndex?: number): ApiResponse<{
+    image: { url: string; alt: string; id: string };
+  }> => api.post(`/api/lists/word/${wordId}/image`, { contextIndex, imageSource }),
 
   // User Preferences
   getPreferences: (): ApiResponse<UserPreferences> => api.get('/api/preferences'),
@@ -165,6 +168,15 @@ export const apiService = {
     analysis: ImageDescriptionAnalysis;
     message: string;
   }> => api.post('/api/describe/submit', data),
+
+  submitDiscoverPractice: (data: {
+    context: string;
+    imageUrl: string;
+    userDescription: string;
+  }): ApiResponse<{
+    analysis: DiscoverPracticeAnalysisResult;
+    message: string;
+  }> => api.post('/api/describe/analyze-discover-practice', data),
   
   addWordsToList: (data: {
     exerciseId: string;
@@ -263,8 +275,12 @@ export const apiService = {
   }> => api.post('/api/voice/session', { listId }),
 
   // Chat Endpoint for POC
-  sendChatMessage: (message: string, history: Array<{role: string, content: string}>, context: any): ApiResponse<{
+  sendChatMessage: (message: string, history?: Array<{role: string, content: string}>, context?: any): ApiResponse<{
     success: boolean;
-    data: { reply: string };
-  }> => api.post('/api/voice/chat', { message, history, context })
-}; 
+    data: {
+      reply: string;
+      translation?: string;
+      targetLanguage?: string;
+    };
+  }> => api.post('/api/voice/chat', { message, history, context }),
+};

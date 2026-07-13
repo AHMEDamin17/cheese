@@ -44,5 +44,12 @@ Find words that genuinely enhance learners' ability to express themselves effect
 ## Response Format
 You MUST respond with a valid JSON object. Do not include any conversational text or markdown formatting outside the JSON object. Use the following schema:
 ```json
-{"similarWords": [{"word": "string", "meaning": "string", "nuance": "string"}]}
+{
+  "synonyms": [
+    { "word": "string", "definition": "string", "example": "string", "usage_note": "string" }
+  ],
+  "interchangeable_words": [
+    { "word": "string", "definition": "string", "example": "string", "usage_note": "string" }
+  ]
+}
 ```

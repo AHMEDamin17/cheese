@@ -13,6 +13,7 @@ export interface WordList {
   wordCount?: number;
   averageProgress?: number;
   masteredWords?: number;
+  lastReviewedAt?: string;
   created_at: string;
   updated_at: string;
 }
@@ -23,6 +24,7 @@ export interface Word {
   value: string;
   meaning: string;
   learnedPoint: number;
+  partOfSpeech?: string;
   created_at: string;
   updated_at: string;
 }
@@ -52,6 +54,7 @@ export interface SentenceExample {
 
 export interface Exercise {
   word: string;
+  wordId?: string | null;
   type: 'multiple_choice' | 'fill_blank' | 'matching' | 'true_false' | 'sentence_completion';
   question: string;
   options: string[] | null;
@@ -107,6 +110,9 @@ export interface UserPreferences {
   exerciseTypes: ExerciseTypePreferences;
   baseLanguage: string;
   targetLanguage: string;
+  exp?: number;
+  level?: number;
+  dailyGoal?: number;
 }
 
 export interface VocabularyRecommendation {
@@ -122,6 +128,17 @@ export interface ImageDescriptionAnalysis {
   recommendations: VocabularyRecommendation[];
   user_strengths: string[];
   missed_concepts: string[];
+}
+
+export interface ExistingWordUsed {
+  word: string;
+  review: string;
+}
+
+export interface DiscoverPracticeAnalysisResult {
+  feedback: string;
+  existing_words_used: ExistingWordUsed[];
+  new_words: VocabularyRecommendation[];
 }
 
 export interface DescriptionExercise {
@@ -141,6 +158,7 @@ export interface VocabularyWord {
   example: string;
   difficulty_level: 'basic' | 'intermediate' | 'advanced';
   context: string;
+  partOfSpeech?: string;
 }
 
 export interface VocabularyWordsResponse {

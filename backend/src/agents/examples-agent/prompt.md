@@ -44,5 +44,5 @@ Create sentence examples that serve as effective learning tools and practical us
 ## Response Format
 You MUST respond with a valid JSON object. Do not include any conversational text or markdown formatting outside the JSON object. Use the following schema:
 ```json
-{"examples": [{"sentence": "string", "translation": "string", "explanation": "string"}]}
+{"examples": [{"sentence": "string", "translation": "string", "context_note": "string"}]}
 ```
