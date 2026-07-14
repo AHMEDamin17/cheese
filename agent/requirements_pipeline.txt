@@ -1,0 +1,21 @@
+# Pipeline packages — install separately from LiveKit agent
+# Install torch CPU: pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+torch>=2.0
+torchaudio>=2.0
+
+# STT
+faster-whisper>=1.0
+
+# TTS (edge-tts = Microsoft neural voices via API, no binary needed)
+edge-tts>=6.1
+
+# WebSocket server
+websockets>=12.0
+
+# LLM (Groq via OpenAI-compatible API)
+openai>=1.0
+
+# Utilities
+numpy
+scipy
+python-dotenv

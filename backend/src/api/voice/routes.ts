@@ -133,6 +133,48 @@ router.get('/token', async (req: Request, res: Response) => {
       context: wordList.context || wordList.description || wordList.name
     });
 
+    // FIX #1: Create the room BEFORE dispatching the agent
+    try {
+      const { RoomServiceClient } = require('livekit-server-sdk');
+      const roomClient = new RoomServiceClient(
+        process.env.LIVEKIT_URL || 'wss://wood-3gd3kniy.livekit.cloud',
+        LIVEKIT_API_KEY,
+        LIVEKIT_API_SECRET
+      );
+
+      await roomClient.createRoom({
+        name: roomName,
+        emptyTimeout: 10 * 60, // 10 minutes timeout
+        maxParticipants: 0,
+      });
+      console.log(`[Voice] ✅ Room created: ${roomName}`);
+    } catch (roomErr: any) {
+      if (!roomErr.message?.includes('already exists') && roomErr.code !== 409) {
+        console.error('[Voice] Failed to create room:', roomErr);
+        return res.status(500).json({ error: 'Failed to create voice room' });
+      }
+      console.log(`[Voice] Room already exists: ${roomName} (fine)`);
+    }
+
+    // FIX #2: Dispatch agent AFTER room exists
+    try {
+      const { AgentDispatchClient } = require('livekit-server-sdk');
+      const dispatchClient = new AgentDispatchClient(
+        process.env.LIVEKIT_URL || 'wss://wood-3gd3kniy.livekit.cloud',
+        LIVEKIT_API_KEY,
+        LIVEKIT_API_SECRET
+      );
+      
+      const dispatch = await dispatchClient.createDispatch(roomName, 'voice-tutor', { metadata });
+      console.log(`[Voice] ✅ Agent dispatched: id=${dispatch.id}, status=${dispatch.status}`);
+    } catch (dispatchErr: any) {
+      console.error('[Voice] ❌ Failed to dispatch agent:', dispatchErr?.message || dispatchErr);
+      return res.status(503).json({
+        error: 'Agent is not available. Please try again in a few seconds.',
+        detail: 'The voice agent worker is not running or could not be dispatched.'
+      });
+    }
+
     const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
       identity: participantIdentity,
       metadata: metadata

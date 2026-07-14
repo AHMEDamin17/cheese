@@ -46,13 +46,13 @@ const customFetch = async (url: RequestInfo | URL, options?: RequestInit): Promi
             lastMsg.content += '\n\nYou must return a valid JSON object matching the requested schema. Do not include any markdown formatting or extra text.';
           }
         }
-        options.body = JSON.stringify(body);
+        reqOptions.body = JSON.stringify(body);
       }
     } catch (e) {
       console.log('Error parsing body:', e);
     }
   }
-  return fetch(url, options);
+  return fetch(url, reqOptions);
 };
 
 export const openai = new OpenAI({

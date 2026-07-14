@@ -43,3 +43,23 @@ reference/
 __pycache__/
 *.pyc
 agent/.env
+
+# OS Files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Node / Build
+.eslintcache
+coverage/
+build/
+.next/
+out/
+
+# IDE / Scratch
+.kiro/
+fix_hooks.js
+latency-poc-test.js
+testcase.md
+under.md
+WordPecker_PoC_*.md

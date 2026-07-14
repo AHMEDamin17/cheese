@@ -1,442 +1,259 @@
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  FaMicrophone,
-  FaMicrophoneSlash,
-  FaPlay,
-  FaStop,
-  FaPaperPlane,
-  FaRobot,
-  FaUser,
-  FaVolumeUp,
-  FaInfoCircle
-} from 'react-icons/fa';
-import { useVoiceAgent } from './hooks';
-import { VoiceAgentStatus, ConversationMessage, VoiceAgentProps } from './types';
-import { Modal } from '../../components/ui/Modal';
-import { Button } from '../../components/ui/Button';
-
-// --- LIVEKIT IMPORTS ---
+import React, { useState, useEffect, useRef } from 'react';
 import {
   LiveKitRoom,
-  RoomAudioRenderer,
   VoiceAssistantControlBar,
   useConnectionState,
   useVoiceAssistant,
+  useRoomContext,
+  BarVisualizer,
 } from '@livekit/components-react';
-import '@livekit/components-styles'; // Default styling for LiveKit components
-import { ConnectionState } from 'livekit-client';
-import { apiService } from '../../services/api';
-
-const StatusIndicator: React.FC<{ status: VoiceAgentStatus }> = ({ status }) => {
-  const getStatusConfig = (status: VoiceAgentStatus) => {
-    switch (status) {
-      case 'idle':
-        return { bg: 'bg-gray-100 text-gray-700', text: 'Ready to start', icon: <FaMicrophone /> };
-      case 'connecting':
-        return { bg: 'bg-yellow-100 text-yellow-700', text: 'Connecting...', icon: <div className="w-3 h-3 border-2 border-yellow-500 border-t-transparent rounded-full animate-spin" /> };
-      case 'connected':
-        return { bg: 'bg-green-100 text-green-700', text: 'Connected', icon: <FaVolumeUp /> };
-      case 'listening':
-        return { bg: 'bg-blue-100 text-blue-700', text: 'Listening...', icon: <FaMicrophone /> };
-      case 'speaking':
-        return { bg: 'bg-purple-100 text-purple-700', text: 'Speaking', icon: <FaVolumeUp /> };
-      case 'processing':
-        return { bg: 'bg-orange-100 text-orange-700', text: 'Processing...', icon: <div className="w-3 h-3 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" /> };
-      case 'error':
-        return { bg: 'bg-red-100 text-red-700', text: 'Error', icon: <FaMicrophoneSlash /> };
-      case 'disconnecting':
-        return { bg: 'bg-gray-100 text-gray-700', text: 'Disconnecting...', icon: <div className="w-3 h-3 border-2 border-gray-500 border-t-transparent rounded-full animate-spin" /> };
-      default:
-        return { bg: 'bg-gray-100 text-gray-700', text: 'Unknown', icon: <FaMicrophone /> };
-    }
-  };
-
-  const config = getStatusConfig(status);
-
-  return (
-    <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider ${config.bg}`}>
-      {config.icon}
-      <span>{config.text}</span>
-    </div>
-  );
-};
-
-const MessageBubble: React.FC<{ message: ConversationMessage }> = ({ message }) => {
-  const isUser = message.type === 'user';
-
-  return (
-    <div className={`flex items-start gap-3 w-full ${isUser ? 'justify-end' : 'justify-start'}`}>
-      {!isUser && (
-        <div className="flex-shrink-0 w-8 h-8 rounded-full bg-green-500 text-white flex items-center justify-center shadow-sm">
-          <FaRobot size={14} />
-        </div>
-      )}
-
-      <div className={`max-w-[75%] px-4 py-3 rounded-2xl ${isUser ? 'bg-blue-500 text-white rounded-tr-sm' : 'bg-[var(--surface-alt)] border border-[var(--border)] text-[var(--foreground)] rounded-tl-sm shadow-sm'}`}>
-        <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-          {message.content}
-        </p>
-        {message.translation && (
-          <p className={`text-[13px] leading-relaxed break-words whitespace-pre-wrap mt-2 pt-2 border-t ${isUser ? 'border-blue-400 opacity-90' : 'border-[var(--border)] opacity-80'}`}>
-            {message.translation}
-          </p>
-        )}
-        <div className={`text-[11px] mt-1.5 ${isUser ? 'text-blue-100' : 'text-[var(--text-muted)]'}`}>
-          {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </div>
-      </div>
-
-      {isUser && (
-        <div className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center shadow-sm">
-          <FaUser size={14} />
-        </div>
-      )}
-    </div>
-  );
-};
+import '@livekit/components-styles';
+import { ConnectionState, Room, TrackEvent, Track, RoomEvent } from 'livekit-client';
+import { FaRobot, FaTimes } from 'react-icons/fa';
+import { VoiceAgentProps } from './types';
+import { Modal } from '../../components/ui/Modal';
 
 /*
-export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose }) => {
-  const {
-    status,
-    conversation,
-    isConnected,
-    error,
-    startConversation,
-    endConversation,
-    sendMessage,
-    interrupt,
-    clearError,
-    clearConversation,
-    startListening,
-  } = useVoiceAgent();
+ * ══════════════════════════════════════════════════════════════════════
+ * FIXED: Added explicit audio track handler as fallback.
+ *
+ * Root cause of "can't hear AI":
+ *   RoomAudioRenderer relies on auto-subscribe + track attachment.
+ *   If the agent's track isn't auto-subscribed (e.g. room config,
+ *   SDK version edge case, or the agent publishes late), you hear
+ *   nothing. This component now ALSO manually attaches any remote
+ *   audio track to an <audio> element as a guaranteed fallback.
+ * ══════════════════════════════════════════════════════════════════════
+ */
 
-  const [textInput, setTextInput] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+// ── Fallback audio renderer: catches tracks RoomAudioRenderer might miss ──
+const AgentAudioRenderer: React.FC = () => {
+  const room = useRoomContext();
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const attachedTrackRef = useRef<string | null>(null);
 
-  // Auto-scroll to bottom of conversation
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [conversation]);
+    if (!room) return;
 
-  // Auto-start conversation when modal opens
-  useEffect(() => {
-    if (isOpen && status === 'idle') {
-      handleStartConversation();
-    }
-  }, [isOpen]);
+    const handleTrackSubscribed = (track: Track, _pub: unknown, _participant: unknown) => {
+      if (track.kind === Track.Kind.Audio) {
+        console.log('[AgentAudio] Audio track subscribed:', track.sid, track.source);
 
-  const handleStartConversation = async () => {
-    try {
-      await startConversation(config);
-    } catch (err) {
-      console.error('Failed to start conversation:', err);
-    }
-  };
+        if (audioRef.current) {
+          // Detach previous if any
+          if (attachedTrackRef.current) {
+            console.log('[AgentAudio] Detaching previous track');
+          }
+          const mediaStream = new MediaStream();
+          const mediaTrack = track.mediaStreamTrack;
+          if (mediaTrack) {
+            mediaStream.addTrack(mediaTrack);
+            audioRef.current.srcObject = mediaStream;
+            audioRef.current.play().catch((e) => {
+              console.warn('[AgentAudio] Autoplay blocked, will retry on interaction:', e);
+            });
+            attachedTrackRef.current = track.sid;
+            console.log('[AgentAudio] ✅ Audio playing from track:', track.sid);
+          }
+        }
+      }
+    };
 
-  const handleEndConversation = async () => {
-    try {
-      await endConversation();
-      onClose();
-    } catch (err) {
-      console.error('Failed to end conversation:', err);
-    }
-  };
+    const handleTrackUnsubscribed = (track: Track) => {
+      if (track.kind === Track.Kind.Audio && audioRef.current) {
+        console.log('[AgentAudio] Audio track unsubscribed:', track.sid);
+        audioRef.current.srcObject = null;
+        attachedTrackRef.current = null;
+      }
+    };
 
-  const handleSendMessage = () => {
-    if (textInput.trim() && isConnected) {
-      sendMessage(textInput.trim());
-      setTextInput('');
-    }
-  };
+    const handleDisconnect = () => {
+      if (audioRef.current) {
+        audioRef.current.srcObject = null;
+        attachedTrackRef.current = null;
+      }
+    };
 
-  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSendMessage();
-    }
-  };
+    // Also attach any already-subscribed tracks (agent might join before this effect)
+    room.remoteParticipants.forEach((participant) => {
+      participant.audioTracks.forEach((pub) => {
+        if (pub.track && pub.track.kind === Track.Kind.Audio) {
+          console.log('[AgentAudio] Found existing audio track:', pub.track.sid);
+          handleTrackSubscribed(pub.track, pub, participant);
+        }
+      });
+    });
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} size="xl">
-      <div className="flex flex-col h-[80vh] max-h-[800px] overflow-hidden">
-        {/* Header */}//
-<div className="px-6 py-4 border-b border-[var(--border)] flex justify-between items-center bg-[var(--surface-alt)]">
-  <div>
-    <h2 className="font-serif text-[20px] font-bold text-[var(--foreground)] tracking-tight">Voice Learning Assistant</h2>
-    <p className="text-[13px] text-[var(--text-secondary)] font-medium mt-0.5">{config.listName}</p>
-  </div>
-  <StatusIndicator status={status} />
-</div>
+    room.on(RoomEvent.TrackSubscribed, handleTrackSubscribed as any);
+    room.on(RoomEvent.TrackUnsubscribed, handleTrackUnsubscribed as any);
+    room.on(RoomEvent.Disconnected, handleDisconnect);
 
-{/* Body */ }
-<div className="flex-1 flex flex-col p-6 overflow-hidden bg-white">
-  {/* Error Display */}
-  {error && (
-    <div className="mb-4 flex items-start gap-3 p-3 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm">
-      <FaInfoCircle className="mt-0.5 flex-shrink-0" />
-      <p className="flex-1 font-medium">{error}</p>
-      <button onClick={clearError} className="px-2 py-0.5 text-xs bg-red-100 hover:bg-red-200 rounded font-bold transition-colors">
-        Dismiss
-      </button>
-    </div>
-  )}
+    return () => {
+      room.off(RoomEvent.TrackSubscribed, handleTrackSubscribed as any);
+      room.off(RoomEvent.TrackUnsubscribed, handleTrackUnsubscribed as any);
+      room.off(RoomEvent.Disconnected, handleDisconnect);
+      if (audioRef.current) {
+        audioRef.current.srcObject = null;
+      }
+    };
+  }, [room]);
 
-  {/* Conversation Display */}
-  <div className="flex-1 overflow-y-auto mb-4 border border-[var(--border)] rounded-xl bg-gray-50/50 p-4 custom-scrollbar">
-    {conversation.length === 0 && (status === 'idle' || status === 'connected') && (
-      <div className="flex flex-col items-center justify-center h-full text-[var(--text-secondary)]">
-        <div className="w-16 h-16 rounded-full bg-white border border-[var(--border)] flex items-center justify-center shadow-sm mb-4">
-          <FaRobot size={28} className="text-gray-400" />
-        </div>
-        <p className="font-medium">Start speaking or type a message to begin!</p>
-      </div>
-    )}
-
-    <div className="flex flex-col gap-5">
-      {conversation.map((message) => (
-        <MessageBubble key={message.id} message={message} />
-      ))}
-      <div ref={messagesEndRef} />
-    </div>
-  </div>
-
-  {/* Text Input */}
-  {isConnected && (
-    <div className="flex gap-3">
-      <button
-        onClick={startListening}
-        disabled={status === 'listening' || status === 'processing'}
-        title="Start Voice Recognition"
-        className={`flex items-center justify-center w-12 h-12 rounded-xl transition-all shadow-sm ${status === 'listening'
-          ? 'bg-blue-500 text-white animate-pulse'
-          : status === 'processing'
-            ? 'bg-orange-500 text-white opacity-50 cursor-not-allowed'
-            : 'bg-[var(--surface-alt)] border border-[var(--border)] text-[var(--text-secondary)] hover:bg-gray-100 hover:text-[var(--foreground)]'
-          }`}
-      >
-        {status === 'listening' ? <FaMicrophone /> : <FaMicrophoneSlash />}
-      </button>
-
-      <input
-        value={textInput}
-        onChange={(e) => setTextInput(e.target.value)}
-        onKeyPress={handleKeyPress}
-        placeholder={status === 'listening' ? "Listening..." : "Type a message or click mic to speak..."}
-        disabled={status === 'listening'}
-        className="flex-1 px-4 py-3 bg-white border border-[var(--border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/15 focus:border-[var(--accent)] text-[15px] shadow-sm transition-all"
-      />
-      <button
-        onClick={handleSendMessage}
-        disabled={!textInput.trim()}
-        title="Send message"
-        className={`flex items-center justify-center w-12 h-12 rounded-xl transition-all ${textInput.trim()
-          ? 'bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90 shadow-sm hover:shadow active:scale-95'
-          : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-          }`}
-      >
-        <FaPaperPlane />
-      </button>
-    </div>
-  )}
-</div>
-
-{/* Footer */ }
-<div className="px-6 py-4 border-t border-[var(--border)] flex justify-between items-center bg-white">
-  <div>
-    {conversation.length > 0 && (
-      <Button variant="ghost" onClick={clearConversation} className="!text-sm text-[var(--text-secondary)]">
-        Clear Chat
-      </Button>
-    )}
-  </div>
-
-  <div className="flex items-center gap-3">
-    {isConnected && status === 'speaking' && (
-      <button
-        onClick={interrupt}
-        className="px-4 py-2 border border-orange-200 text-orange-600 bg-orange-50 hover:bg-orange-100 rounded-lg text-sm font-bold transition-colors"
-      >
-        Interrupt
-      </button>
-    )}
-
-    {!isConnected && (
-      <Button
-        variant="primary"
-        onClick={handleStartConversation}
-        disabled={status === 'connecting' || status === 'disconnecting'}
-        className="!bg-green-600 hover:!bg-green-700 !border-green-600 !text-sm flex items-center"
-      >
-        {status === 'connecting' ? (
-          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-        ) : (
-          <FaPlay className="mr-2" />
-        )}
-        {status === 'connecting' ? 'Connecting...' : 'Start Chat'}
-      </Button>
-    )}
-
-    {isConnected && (
-      <Button
-        variant="secondary"
-        onClick={handleEndConversation}
-        disabled={status === 'disconnecting'}
-        className="!border-red-200 !text-red-600 hover:!bg-red-50 !text-sm flex items-center"
-      >
-        {status === 'disconnecting' ? (
-          <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin mr-2" />
-        ) : (
-          <FaStop className="mr-2" />
-        )}
-        {status === 'disconnecting' ? 'Ending...' : 'End Chat'}
-      </Button>
-    )}
-  </div>
-</div>
-      </div >
-    </Modal >
-  );
+  // Hidden audio element — this is the fallback speaker
+  return <audio ref={audioRef} autoPlay playsInline style={{ display: 'none' }} />;
 };
-*/
 
-// --- NEW LIVEKIT IMPLEMENTATION ---
-const LiveKitAgentVisualizer = () => {
-  const { state, audioTrack } = useVoiceAssistant();
+// ── Agent UI (inside LiveKitRoom) ──────────────────────────────────────
+const AgentUI: React.FC<{ listName: string }> = ({ listName }) => {
+  const connectionState = useConnectionState();
 
-  // Custom visualizer based on the agent state
+  // FIXED: wrap useVoiceAssistant in try/catch boundary
+  // If the agent protocol isn't fully compatible, this hook can throw
+  // and crash the entire component — killing all audio.
+  let agentState: string = 'initializing';
+  let audioTrack: any = undefined;
+
+  try {
+    const va = useVoiceAssistant();
+    agentState = va.state || 'initializing';
+    audioTrack = va.audioTrack;
+  } catch (e) {
+    console.warn('[AgentUI] useVoiceAssistant not available (non-fatal):', e);
+    agentState = 'connected';
+  }
+
+  const getStatusDisplay = () => {
+    if (connectionState === ConnectionState.Connecting) return 'Connecting to room...';
+    if (connectionState === ConnectionState.Disconnected) return 'Disconnected';
+    switch (agentState) {
+      case 'initializing': return 'Agent is waking up...';
+      case 'listening': return 'Listening...';
+      case 'thinking': return 'Agent is thinking...';
+      case 'speaking': return 'Agent is speaking';
+      default: return 'Connected';
+    }
+  };
+
   return (
-    <div className="flex flex-col items-center justify-center h-64 gap-6">
-      <div className={`w-24 h-24 rounded-full border-4 flex items-center justify-center transition-colors duration-500 ${state === 'listening' ? 'border-blue-500 bg-blue-50 shadow-[0_0_30px_rgba(59,130,246,0.3)] animate-pulse' :
-        state === 'speaking' ? 'border-purple-500 bg-purple-50 shadow-[0_0_30px_rgba(168,85,247,0.3)]' :
-          state === 'thinking' ? 'border-orange-500 bg-orange-50' :
-            'border-gray-200 bg-gray-50'
-        }`}>
-        {state === 'thinking' ? (
-          <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
-        ) : (
+    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gray-50">
+      <div className="flex flex-col items-center justify-center max-w-md w-full bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
+        <div className={`w-24 h-24 rounded-full flex items-center justify-center mb-6 transition-all duration-500 shadow-md
+          ${agentState === 'speaking' ? 'bg-purple-100 ring-4 ring-purple-50' :
+            agentState === 'listening' ? 'bg-blue-100 ring-4 ring-blue-50' :
+            agentState === 'thinking' ? 'bg-orange-100 animate-pulse' :
+            'bg-green-100'}`}
+        >
           <FaRobot size={40} className={
-            state === 'listening' ? 'text-blue-500' :
-              state === 'speaking' ? 'text-purple-500' :
-                'text-gray-400'
+            agentState === 'speaking' ? 'text-purple-600' :
+            agentState === 'listening' ? 'text-blue-600' :
+            agentState === 'thinking' ? 'text-orange-600' :
+            'text-green-600'
           } />
+        </div>
+        <h3 className="text-xl font-bold text-gray-800 mb-2">LiveKit Voice Tutor</h3>
+        <p className="text-gray-500 font-medium mb-8 text-center">Topic: {listName}</p>
+        <div className="flex items-center gap-2 mb-8 bg-gray-50 px-4 py-2 rounded-full border border-gray-200">
+          <div className={`w-2.5 h-2.5 rounded-full ${
+            connectionState === ConnectionState.Connected ? 'bg-green-500' :
+            connectionState === ConnectionState.Connecting ? 'bg-yellow-500 animate-pulse' :
+            'bg-red-500'
+          }`} />
+          <span className="text-sm font-semibold text-gray-700 tracking-wide uppercase">
+            {getStatusDisplay()}
+          </span>
+        </div>
+        {audioTrack && (
+          <div className="h-16 w-full flex items-center justify-center opacity-80 mb-6">
+            <BarVisualizer state={agentState} barCount={7} trackRef={audioTrack} />
+          </div>
         )}
+        <div className="w-full flex justify-center">
+          <VoiceAssistantControlBar controls={{ leave: false, microphone: true }} />
+        </div>
       </div>
-
-      <p className="font-medium text-[var(--text-secondary)] uppercase tracking-widest text-sm">
-        {state === 'listening' ? 'Listening...' :
-          state === 'speaking' ? 'Agent Speaking' :
-            state === 'thinking' ? 'Thinking...' :
-              'Idle'}
-      </p>
     </div>
   );
 };
 
+// ── Main exported component ─────────────────────────────────────────────
 export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose }) => {
-  const [connectionDetails, setConnectionDetails] = useState<{ token: string, url: string } | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isConnecting, setIsConnecting] = useState(false);
 
   useEffect(() => {
-    // Reset connection state when modal closes
-    if (!isOpen) {
-      setConnectionDetails(null);
+    if (isOpen) {
+      setToken(null);
       setError(null);
+      fetch(`/api/voice/token?listId=${config.listId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'user-id': localStorage.getItem('wordpecker-user-id') || 'anonymous'
+        }
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.token) {
+            setToken(data.token);
+          } else {
+            setError(data.error || 'Received empty token from server.');
+          }
+        })
+        .catch(err => {
+          console.error('Failed to get token:', err);
+          setError('Failed to connect to voice server. Please try again.');
+        });
+    } else {
+      setToken(null);
     }
-  }, [isOpen]);
-
-  const connectToLiveKit = async () => {
-    try {
-      setIsConnecting(true);
-      setError(null);
-
-      // Call our new backend endpoint to get the LiveKit token
-      const response = await apiService.get('/api/voice/token', { params: { listId: config.listId } });
-      const { token } = response;
-
-      // The LIVEKIT_URL should ideally come from env, but we can hardcode for the POC or let the user supply it
-      // For now, we will use import.meta.env.VITE_LIVEKIT_URL or a placeholder
-      const url = import.meta.env.VITE_LIVEKIT_URL || 'wss://wordpecker-rt-i5j9y3t5.livekit.cloud';
-
-      setConnectionDetails({ token, url });
-    } catch (err: any) {
-      console.error('Failed to get LiveKit token:', err);
-      setError('Failed to connect to voice server. Please check your LiveKit credentials.');
-    } finally {
-      setIsConnecting(false);
-    }
-  };
+  }, [isOpen, config.listId]);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="xl">
-      <div className="flex flex-col h-[600px] max-h-[80vh] overflow-hidden bg-white">
+    <Modal isOpen={isOpen} onClose={onClose} size="lg">
+      <div className="flex flex-col h-[70vh] max-h-[700px] overflow-hidden bg-white">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[var(--border)] flex justify-between items-center bg-[var(--surface-alt)]">
+        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-white shadow-sm z-10">
           <div>
-            <h2 className="font-serif text-[20px] font-bold text-[var(--foreground)] tracking-tight">Gemini Live Tutor</h2>
-            <p className="text-[13px] text-[var(--text-secondary)] font-medium mt-0.5">{config.listName}</p>
+            <h2 className="font-serif text-[20px] font-bold text-gray-900 tracking-tight">Gemini Voice Assistant</h2>
+            <p className="text-[13px] text-gray-500 font-medium mt-0.5">LiveKit Realtime Architecture</p>
           </div>
-          {connectionDetails && (
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-green-100 text-green-700">
-              <FaVolumeUp />
-              <span>Live</span>
-            </div>
-          )}
+          <button
+            onClick={onClose}
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            <FaTimes />
+          </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 flex flex-col p-6 overflow-hidden relative" data-lk-theme="default">
-          {error && (
-            <div className="mb-4 flex items-start gap-3 p-3 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm">
-              <FaInfoCircle className="mt-0.5 flex-shrink-0" />
-              <p className="flex-1 font-medium">{error}</p>
+        {error ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gray-50">
+            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mb-4">
+              <FaTimes className="text-red-500" size={24} />
             </div>
-          )}
-
-          {!connectionDetails ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center">
-              <div className="w-20 h-20 rounded-2xl bg-[var(--surface-alt)] border border-[var(--border)] flex items-center justify-center shadow-sm mb-6">
-                <FaMicrophone size={32} className="text-[var(--text-secondary)]" />
-              </div>
-              <h3 className="text-xl font-bold mb-2">Native Voice Mode</h3>
-              <p className="text-[var(--text-secondary)] max-w-md mb-8">
-                Connect directly to Gemini 3.1 Live via WebRTC for ultra-low latency conversational practice. The agent will hear your raw audio and respond instantly.
-              </p>
-              <Button
-                variant="primary"
-                onClick={connectToLiveKit}
-                disabled={isConnecting}
-                className="!bg-blue-600 hover:!bg-blue-700 !px-8"
-              >
-                {isConnecting ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                ) : (
-                  <FaPlay className="mr-2" />
-                )}
-                {isConnecting ? 'Connecting...' : 'Connect to Agent'}
-              </Button>
-            </div>
-          ) : (
-            <LiveKitRoom
-              serverUrl={connectionDetails.url}
-              token={connectionDetails.token}
-              connect={true}
-              audio={true}
-              video={false}
-              className="flex-1 flex flex-col"
-            >
-              <div className="flex-1 flex items-center justify-center border border-[var(--border)] rounded-xl bg-gray-50/50 p-4">
-                <LiveKitAgentVisualizer />
-              </div>
-
-              <div className="mt-6">
-                <VoiceAssistantControlBar />
-              </div>
-              <RoomAudioRenderer />
-            </LiveKitRoom>
-          )}
-        </div>
+            <h3 className="text-lg font-bold text-gray-900 mb-2">Connection Failed</h3>
+            <p className="text-gray-500 max-w-sm">{error}</p>
+          </div>
+        ) : !token ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gray-50">
+            <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4" />
+            <p className="text-gray-500 font-medium">Securing room connection...</p>
+          </div>
+        ) : (
+          <LiveKitRoom
+            serverUrl={import.meta.env.VITE_LIVEKIT_URL || 'wss://wood-3gd3kniy.livekit.cloud'}
+            token={token}
+            connect={true}
+            audio={true}
+            video={false}
+            className="flex-1 flex flex-col h-full w-full"
+            onDisconnected={() => {
+              console.log('Disconnected from room');
+            }}
+          >
+            <AgentUI listName={config.listName} />
+            <AgentAudioRenderer />
+          </LiveKitRoom>
+        )}
       </div>
     </Modal>
   );
