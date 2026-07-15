@@ -5,7 +5,7 @@
   "scripts": {
     "dev:frontend": "cd frontend && npm run dev",
     "dev:backend": "cd backend && npm run dev",
-    "dev:agent": ".venv\\Scripts\\python.exe agent\\agent.py dev",
+    "dev:agent": "node scripts/start-agent.js",
     "dev": "concurrently -k -p \"[{name}]\" -n \"backend,frontend,agent\" -c \"cyan,green,yellow\" \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:agent\"",
     "install:all": "npm install && cd frontend && npm install && cd ../backend && npm install"
   },
