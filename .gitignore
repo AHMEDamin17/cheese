@@ -44,6 +44,9 @@ __pycache__/
 *.pyc
 agent/.env
 
+# Archives (e.g. source snapshots — never commit these large binaries)
+*.zip
+
 # OS Files
 Thumbs.db
 ehthumbs.db

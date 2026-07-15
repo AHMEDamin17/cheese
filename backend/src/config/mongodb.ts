@@ -16,36 +16,41 @@ const mongoOptions = {
   retryReads: true,
 };
 
+// Register persistent connection event handlers exactly once. Previously these
+// were attached inside the retry loop, which re-registered a new listener on
+// every attempt and accumulated handlers.
+function registerConnectionEvents(): void {
+  mongoose.connection.on('error', (error) => {
+    console.error('MongoDB connection error:', error);
+  });
+
+  mongoose.connection.on('disconnected', () => {
+    console.warn('MongoDB disconnected. Mongoose will auto-reconnect per serverSelectionTimeoutMS / heartbeat options.');
+  });
+
+  mongoose.connection.on('reconnected', () => {
+    console.log('MongoDB reconnected');
+  });
+}
+
 // Connect to MongoDB with retry logic
 export const connectDB = async (retries = 5, delay = 5000) => {
+  registerConnectionEvents();
+
   for (let i = 0; i < retries; i++) {
     try {
       console.log(`Attempting to connect to MongoDB... (attempt ${i + 1}/${retries})`);
       await mongoose.connect(environment.mongodbUrl as string, mongoOptions);
       console.log('✅ Connected to MongoDB successfully');
-      
-      // Handle connection events
-      mongoose.connection.on('error', (error) => {
-        console.error('MongoDB connection error:', error);
-      });
-
-      mongoose.connection.on('disconnected', () => {
-        console.warn('MongoDB disconnected. Attempting to reconnect...');
-      });
-
-      mongoose.connection.on('reconnected', () => {
-        console.log('MongoDB reconnected');
-      });
-
       return;
     } catch (error) {
       console.error(`MongoDB connection attempt ${i + 1} failed:`, error instanceof Error ? error.message : String(error));
-      
+
       if (i === retries - 1) {
         console.error('❌ Failed to connect to MongoDB after all retries');
         process.exit(1);
       }
-      
+
       console.log(`Retrying in ${delay / 1000} seconds...`);
       await new Promise(resolve => setTimeout(resolve, delay));
     }
