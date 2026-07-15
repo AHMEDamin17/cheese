@@ -34,22 +34,13 @@ Thank you for your support! ❤️
   - [Database Setup](#database-setup)
   - [Configuration](#configuration)
   - [Development](#development)
-- [Docker Setup (Recommended)](#docker-setup-recommended)
-  - [Quick Start with Docker](#quick-start-with-docker)
-  - [Docker Commands](#docker-commands)
-  - [MongoDB Access](#mongodb-access)
-  - [Running Only MongoDB with Docker](#running-only-mongodb-with-docker)
-  - [Easy Startup Script](#easy-startup-script)
-  - [Troubleshooting](#troubleshooting)
 - [Architecture](#architecture)
 - [Contributing](#contributing)
 - [License](#license)
 
 ## 🚀 Quick Start
 
-- **🐳 Docker (Recommended):** [Quick Start with Docker](#quick-start-with-docker)
-- **💻 Local Development:** [Manual Installation](#installation)
-- **🗄️ MongoDB Only:** [Running Only MongoDB](#running-only-mongodb-with-docker)
+- **💻 Local Development:** [Installation](#installation)
 
 ---
 
@@ -281,12 +272,16 @@ Both paths lead to the same comprehensive learning experience—you can even com
 
 ### Prerequisites
 
-- Node.js >= 16
-- npm or yarn
+- Node.js >= 18
+- Python >= 3.10 (for the LiveKit Voice Agent)
+- npm
 - MongoDB (local or cloud instance)
-- An OpenAI API key
-- A Pexels API key (optional - for Vision Garden stock photos)
-- An ElevenLabs API key (optional - for audio pronunciation features)
+- API Keys:
+  - OpenAI API Key
+  - Groq API Key (for Voice Agent LLM)
+  - LiveKit API Key & Secret (for Voice Agent)
+  - Pexels API Key (optional - for Vision Garden stock photos)
+  - ElevenLabs API Key (optional - for audio pronunciation features)
 
 ### Installation
 
@@ -296,20 +291,28 @@ git clone https://github.com/baturyilmaz/wordpecker-app.git
 cd wordpecker-app
 ```
 
-Install dependencies:
+Install npm dependencies (this will install dependencies for the root, backend, and frontend):
 ```bash
-# Install backend dependencies
-cd backend
-npm install
+npm run install:all
+```
 
-# Install frontend dependencies
-cd ../frontend
-npm install
+Set up the Python virtual environment for the voice agent:
+```bash
+# Windows
+python -m venv .venv
+.venv\Scripts\activate
+
+# macOS / Linux
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Install Python requirements
+pip install -r agent/requirements.txt
 ```
 
 ### Database Setup
 
-Install and start MongoDB:
+You can use a local MongoDB instance or MongoDB Atlas.
 
 **Local MongoDB:**
 ```bash
@@ -325,190 +328,65 @@ sudo systemctl start mongodb
 # Download and install from https://www.mongodb.com/try/download/community
 ```
 
-**Or use MongoDB Atlas (cloud):**
+**MongoDB Atlas (cloud):**
 1. Create a free account at https://www.mongodb.com/atlas
-2. Create a new cluster
-3. Get your connection string
+2. Create a new cluster and get your connection string
 
 ### Configuration
 
-Create `.env` files:
+Create `.env` files in the respective directories based on the `.env.example` files.
 
-Backend `.env`:
+**`backend/.env`**:
 ```
 PORT=3000
 NODE_ENV=development
 OPENAI_API_KEY=your_openai_api_key_here
 OPENAI_BASE_URL=https://api.openai.com/v1
-PEXELS_API_KEY=your_pexels_api_key_here  # Optional for Vision Garden stock photos
-ELEVENLABS_API_KEY=your_elevenlabs_api_key_here  # Optional for audio features
+PEXELS_API_KEY=your_pexels_api_key_here  # Optional
+ELEVENLABS_API_KEY=your_elevenlabs_api_key_here  # Optional
 MONGODB_URL=mongodb://localhost:27017/wordpecker
+VITE_API_URL=http://localhost:3000
 ```
 
-Frontend `.env`:
+**`frontend/.env`**:
 ```
 VITE_API_URL=http://localhost:3000
 ```
 
-**Note:** For MongoDB Atlas, use your connection string for `MONGODB_URL`:
+**`agent/.env`**:
 ```
-MONGODB_URL=mongodb+srv://username:password@cluster.mongodb.net/wordpecker
+LIVEKIT_URL=wss://your-project.livekit.cloud
+LIVEKIT_API_KEY=your_livekit_api_key
+LIVEKIT_API_SECRET=your_livekit_api_secret
+
+# Groq LLM (used by voice_server.py pipeline)
+GROQ_API_KEY=your_groq_api_key
+GROQ_BASE_URL=https://api.groq.com/openai/v1
 ```
 
 ### Development
 
-The database will be automatically created when you first start the backend. No manual database setup is required as MongoDB is schemaless and Mongoose will handle collection creation.
+The application runs using a concurrent workspace setup. No manual database creation is required (Mongoose will handle it).
 
-Start the backend:
+Start the entire stack (Frontend, Backend, and Python Agent) simultaneously from the root directory:
 ```bash
-cd backend
 npm run dev
 ```
 
-Start the frontend:
-```bash
-cd frontend
-npm run dev
-```
-
-## Docker Setup (Recommended)
-
-For the easiest setup experience, use Docker to run the entire application with MongoDB and hot reload for development:
-
-### Prerequisites
-- Docker and Docker Compose installed on your system
-
-### Quick Start with Docker
-
-1. **Clone and navigate to the project:**
-```bash
-git clone https://github.com/baturyilmaz/wordpecker-app.git
-cd wordpecker-app
-```
-
-2. **Set up environment variables:**
-```bash
-# Copy the Docker environment template
-cp .env.docker .env
-
-# Edit .env and add your API keys
-OPENAI_API_KEY=your_actual_openai_api_key_here
-PEXELS_API_KEY=your_actual_pexels_api_key_here  # Optional for Vision Garden stock photos
-ELEVENLABS_API_KEY=your_actual_elevenlabs_api_key_here  # Optional for audio features
-```
-
-3. **Start all services (MongoDB + Backend + Frontend):**
-```bash
-# Start development environment with hot reload
-docker-compose up --build
-```
-
-4. **Access the application:**
-   - Frontend: http://localhost:5173 (Vite dev server with hot reload)
-   - Backend API: http://localhost:3000 (with hot reload)
-   - MongoDB: localhost:27017 (username: admin, password: password)
-
-### Docker Commands
-
-```bash
-# Start development environment with hot reload
-docker-compose up --build
-
-# Run in background
-docker-compose up -d
-
-# Stop all services
-docker-compose down
-
-# Stop and remove volumes (clears database)
-docker-compose down -v
-
-# View logs
-docker-compose logs -f
-
-# View logs for specific service
-docker-compose logs -f backend
-docker-compose logs -f frontend
-
-# Rebuild specific service
-docker-compose build backend --no-cache
-```
-
-### MongoDB Access
-
-When using Docker, MongoDB runs with these credentials:
-- **Host:** localhost:27017
-- **Username:** admin
-- **Password:** password
-- **Database:** wordpecker
-
-You can connect to MongoDB using tools like MongoDB Compass or mongosh:
-```bash
-# Using mongosh
-mongosh "mongodb://admin:password@localhost:27017/wordpecker?authSource=admin"
-```
-
-### Running Only MongoDB with Docker
-
-If you prefer to run only MongoDB in Docker and the backend/frontend locally:
-
-```bash
-# Start only MongoDB
-docker-compose -f docker-compose.mongo.yml up -d
-
-# Update your backend .env file to use:
-MONGODB_URL=mongodb://admin:password@localhost:27017/wordpecker?authSource=admin
-
-# Then run backend and frontend locally
-cd backend && npm run dev
-cd frontend && npm run dev
-```
-
-### Easy Startup Script
-
-For convenience, use the provided startup script:
-
-```bash
-# Make sure you have Docker and Docker Compose installed
-./scripts/docker-dev.sh
-```
-
-This script will:
-- Check if .env file exists and create it from template
-- Validate OpenAI API key is set
-- Clean up old containers and images
-- Start all services in development mode
-- Prompt you to add ElevenLabs API key for audio features (optional)
-
-### Troubleshooting
-
-**Backend won't connect to MongoDB:**
-- Check that MongoDB container is healthy: `docker-compose ps`
-- View logs: `docker-compose logs mongodb`
-- The backend has retry logic and will attempt to connect 5 times
-
-**Port conflicts:**
-- Docker setup uses ports 5173 (frontend), 3000 (backend), 27017 (mongodb)
-- Change ports in docker-compose.yml if needed
-
-**Container build issues:**
-- Rebuild without cache: `docker-compose build --no-cache`
-- Clean everything: `docker system prune -a`
-
-**Environment variables:**
-- Make sure .env file has OPENAI_API_KEY set
-- Optionally add ELEVENLABS_API_KEY for audio pronunciation features
-- Check that environment variables are loaded: `docker-compose config`
+The application will be available at:
+- **Frontend**: http://localhost:5173
+- **Backend API**: http://localhost:3000
 
 ## Architecture
 
-- **Frontend**: React.js with TypeScript, Chakra UI components, Framer Motion animations
+- **Frontend**: React.js with TypeScript, Chakra UI, Framer Motion, structured with Feature-Sliced Design (FSD) architecture.
 - **Backend**: Express.js with TypeScript, agent-based LLM architecture
+- **Python Agent**: LiveKit SDK for real-time WebRTC voice interactions
 - **Database**: MongoDB with Mongoose ODM
-- **LLM**: OpenAI API (GPT-4, DALL-E, Realtime Voice API) | @openai/agents SDK
-- **Audio**: ElevenLabs API for pronunciation, audio caching system
+- **LLM**: OpenAI API (GPT-4, DALL-E) and Groq API
+- **Audio**: ElevenLabs API for pronunciation and LiveKit for real-time conversation
 - **Images**: LLM-generated (DALL-E) and stock photos (Pexels integration)
-- **Deployment**: Docker support for development with hot reload
+- **Execution**: Concurrent execution via `concurrently` from the project root
 - **Single User**: No authentication required - localStorage-based user identification
 
 ## Contributing
