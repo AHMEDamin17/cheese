@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { useDisclosure } from '../hooks/useDisclosure';
-import { useToast } from '../components/ui/Toast';
-import { CreateListModal } from '../components/CreateListModal';
-import { apiService } from '../services/api';
-import { WordList } from '../types';
-import { ViewHeader } from '../components/ui/ViewHeader';
-import { Button } from '../components/ui/Button';
-import { EmptyState } from '../components/ui/EmptyState';
+import { useDisclosure } from '../../hooks/useDisclosure';
+import { useToast } from '../../components/ui/Toast';
+import { CreateListModal } from '../../components/CreateListModal';
+import { apiService } from '../../services/api';
+import { WordList } from '../../types';
+import { ViewHeader } from '../../components/ui/ViewHeader';
+import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { FaPlus, FaClock, FaArrowRight } from 'react-icons/fa';
 
 export const Lists: React.FC = () => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import {
   LiveKitRoom,
   VoiceAssistantControlBar,
@@ -8,25 +8,12 @@ import {
   BarVisualizer,
 } from '@livekit/components-react';
 import '@livekit/components-styles';
-import { ConnectionState, Room, TrackEvent, Track, RoomEvent } from 'livekit-client';
+import { ConnectionState, Room, TrackEvent, Track, RoomEvent, RemoteParticipant, TrackPublication } from 'livekit-client';
+import type { AgentState } from '@livekit/components-react';
 import { FaRobot, FaTimes } from 'react-icons/fa';
 import { VoiceAgentProps } from './types';
 import { Modal } from '../../components/ui/Modal';
 
-/*
- * ══════════════════════════════════════════════════════════════════════
- * FIXED: Added explicit audio track handler as fallback.
- *
- * Root cause of "can't hear AI":
- *   RoomAudioRenderer relies on auto-subscribe + track attachment.
- *   If the agent's track isn't auto-subscribed (e.g. room config,
- *   SDK version edge case, or the agent publishes late), you hear
- *   nothing. This component now ALSO manually attaches any remote
- *   audio track to an <audio> element as a guaranteed fallback.
- * ══════════════════════════════════════════════════════════════════════
- */
-
-// ── Fallback audio renderer: catches tracks RoomAudioRenderer might miss ──
 const AgentAudioRenderer: React.FC = () => {
   const room = useRoomContext();
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -36,27 +23,26 @@ const AgentAudioRenderer: React.FC = () => {
     if (!room) return;
 
     const handleTrackSubscribed = (track: Track, _pub: unknown, _participant: unknown) => {
-      if (track.kind === Track.Kind.Audio) {
-        console.log('[AgentAudio] Audio track subscribed:', track.sid, track.source);
+      if (track.kind !== Track.Kind.Audio) return;
+      // Avoid re-attaching the same track on duplicate events.
+      const sid = track.sid ?? null;
+      if (attachedTrackRef.current === sid) return;
 
-        if (audioRef.current) {
-          // Detach previous if any
-          if (attachedTrackRef.current) {
-            console.log('[AgentAudio] Detaching previous track');
-          }
-          const mediaStream = new MediaStream();
-          const mediaTrack = track.mediaStreamTrack;
-          if (mediaTrack) {
-            mediaStream.addTrack(mediaTrack);
-            audioRef.current.srcObject = mediaStream;
-            audioRef.current.play().catch((e) => {
-              console.warn('[AgentAudio] Autoplay blocked, will retry on interaction:', e);
-            });
-            attachedTrackRef.current = track.sid;
-            console.log('[AgentAudio] ✅ Audio playing from track:', track.sid);
-          }
-        }
-      }
+      console.log('[AgentAudio] Audio track subscribed:', track.sid, track.source);
+      const el = audioRef.current;
+      if (!el) return;
+
+      const mediaStream = new MediaStream();
+      const mediaTrack = track.mediaStreamTrack;
+      if (!mediaTrack) return;
+
+      mediaStream.addTrack(mediaTrack);
+      el.srcObject = mediaStream;
+      el.play().catch((e) => {
+        console.warn('[AgentAudio] Autoplay blocked, will retry on interaction:', e);
+      });
+      attachedTrackRef.current = sid;
+      console.log('[AgentAudio] ✅ Audio playing from track:', sid);
     };
 
     const handleTrackUnsubscribed = (track: Track) => {
@@ -76,7 +62,7 @@ const AgentAudioRenderer: React.FC = () => {
 
     // Also attach any already-subscribed tracks (agent might join before this effect)
     room.remoteParticipants.forEach((participant) => {
-      participant.audioTracks.forEach((pub) => {
+      participant.trackPublications.forEach((pub: TrackPublication) => {
         if (pub.track && pub.track.kind === Track.Kind.Audio) {
           console.log('[AgentAudio] Found existing audio track:', pub.track.sid);
           handleTrackSubscribed(pub.track, pub, participant);
@@ -109,16 +95,16 @@ const AgentUI: React.FC<{ listName: string }> = ({ listName }) => {
   // FIXED: wrap useVoiceAssistant in try/catch boundary
   // If the agent protocol isn't fully compatible, this hook can throw
   // and crash the entire component — killing all audio.
-  let agentState: string = 'initializing';
+  let agentState: AgentState | undefined = 'initializing' as AgentState;
   let audioTrack: any = undefined;
 
   try {
     const va = useVoiceAssistant();
-    agentState = va.state || 'initializing';
+    agentState = va.state || ('initializing' as AgentState);
     audioTrack = va.audioTrack;
   } catch (e) {
     console.warn('[AgentUI] useVoiceAssistant not available (non-fatal):', e);
-    agentState = 'connected';
+    agentState = 'connected' as AgentState;
   }
 
   const getStatusDisplay = () => {
@@ -139,24 +125,23 @@ const AgentUI: React.FC<{ listName: string }> = ({ listName }) => {
         <div className={`w-24 h-24 rounded-full flex items-center justify-center mb-6 transition-all duration-500 shadow-md
           ${agentState === 'speaking' ? 'bg-purple-100 ring-4 ring-purple-50' :
             agentState === 'listening' ? 'bg-blue-100 ring-4 ring-blue-50' :
-            agentState === 'thinking' ? 'bg-orange-100 animate-pulse' :
-            'bg-green-100'}`}
+              agentState === 'thinking' ? 'bg-orange-100 animate-pulse' :
+                'bg-green-100'}`}
         >
           <FaRobot size={40} className={
             agentState === 'speaking' ? 'text-purple-600' :
-            agentState === 'listening' ? 'text-blue-600' :
-            agentState === 'thinking' ? 'text-orange-600' :
-            'text-green-600'
+              agentState === 'listening' ? 'text-blue-600' :
+                agentState === 'thinking' ? 'text-orange-600' :
+                  'text-green-600'
           } />
         </div>
         <h3 className="text-xl font-bold text-gray-800 mb-2">LiveKit Voice Tutor</h3>
         <p className="text-gray-500 font-medium mb-8 text-center">Topic: {listName}</p>
         <div className="flex items-center gap-2 mb-8 bg-gray-50 px-4 py-2 rounded-full border border-gray-200">
-          <div className={`w-2.5 h-2.5 rounded-full ${
-            connectionState === ConnectionState.Connected ? 'bg-green-500' :
-            connectionState === ConnectionState.Connecting ? 'bg-yellow-500 animate-pulse' :
-            'bg-red-500'
-          }`} />
+          <div className={`w-2.5 h-2.5 rounded-full ${connectionState === ConnectionState.Connected ? 'bg-green-500' :
+              connectionState === ConnectionState.Connecting ? 'bg-yellow-500 animate-pulse' :
+                'bg-red-500'
+            }`} />
           <span className="text-sm font-semibold text-gray-700 tracking-wide uppercase">
             {getStatusDisplay()}
           </span>
@@ -178,6 +163,11 @@ const AgentUI: React.FC<{ listName: string }> = ({ listName }) => {
 export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose }) => {
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Resolve the LiveKit server URL from env. No hardcoded fallback — if it
+  // isn't configured we surface a clear error instead of connecting to a
+  // stranger's LiveKit project.
+  const livekitUrl = import.meta.env.VITE_LIVEKIT_URL as string | undefined;
 
   useEffect(() => {
     if (isOpen) {
@@ -238,9 +228,19 @@ export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose 
             <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4" />
             <p className="text-gray-500 font-medium">Securing room connection...</p>
           </div>
+        ) : !livekitUrl ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gray-50">
+            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mb-4">
+              <FaTimes className="text-red-500" size={24} />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900 mb-2">Not configured</h3>
+            <p className="text-gray-500 max-w-sm">
+              VITE_LIVEKIT_URL is not set. Ask your administrator to configure the voice server URL.
+            </p>
+          </div>
         ) : (
           <LiveKitRoom
-            serverUrl={import.meta.env.VITE_LIVEKIT_URL || 'wss://wood-3gd3kniy.livekit.cloud'}
+            serverUrl={livekitUrl}
             token={token}
             connect={true}
             audio={true}

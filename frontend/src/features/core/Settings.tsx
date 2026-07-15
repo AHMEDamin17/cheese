@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useToast } from '../components/ui/Toast';
-import { apiService } from '../services/api';
-import { ExerciseTypePreferences, UserPreferences } from '../types';
-import { ViewHeader } from '../components/ui/ViewHeader';
+import { useToast } from '../../components/ui/Toast';
+import { apiService } from '../../services/api';
+import { ExerciseTypePreferences, UserPreferences } from '../../types';
+import { ViewHeader } from '../../components/ui/ViewHeader';
 import { FaGlobe, FaBullseye, FaCheck, FaCheckCircle } from 'react-icons/fa';
 
 const exerciseTypeLabels = {

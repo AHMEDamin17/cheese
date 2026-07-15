@@ -3,12 +3,25 @@ import { body, validationResult } from 'express-validator';
 import rateLimit from 'express-rate-limit';
 import { openai } from '../../config/openai';
 import { getUserLanguages } from '../../utils/getUserLanguages';
+import { getLanguageName } from '../../config/languages';
 import { WordList } from '../lists/model';
 import { Word } from '../words/model';
 import mongoose from 'mongoose';
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient, AgentDispatchClient } from 'livekit-server-sdk';
 
 const router = Router();
+
+const LIVEKIT_URL = process.env.LIVEKIT_URL || 'wss://wood-3gd3kniy.livekit.cloud';
+const roomServiceClient = new RoomServiceClient(
+  LIVEKIT_URL,
+  process.env.LIVEKIT_API_KEY || '',
+  process.env.LIVEKIT_API_SECRET || ''
+);
+const dispatchClient = new AgentDispatchClient(
+  LIVEKIT_URL,
+  process.env.LIVEKIT_API_KEY || '',
+  process.env.LIVEKIT_API_SECRET || ''
+);
 
 // Rate limiting for voice session creation
 const voiceSessionLimit = rateLimit({
@@ -22,8 +35,42 @@ const voiceSessionLimit = rateLimit({
 });
 
 /**
+ * Resolve the calling user id from the request header.
+ * Always returns a non-empty string (falls back to 'anonymous').
+ */
+function resolveUserId(req: Request): string {
+  const userId = req.headers['user-id'];
+  if (Array.isArray(userId)) return userId[0] || 'anonymous';
+  return userId || 'anonymous';
+}
+
+/**
+ * Shared helper: add (or update) a target-language word for a given list.
+ * Dedupes the word-add logic that previously existed twice (tool-call path
+ * + leaked-function path).
+ */
+async function addWordToList(listId: string, word: string, meaning: string): Promise<void> {
+  const normalizedValue = word.toLowerCase().trim();
+  const listObjectId = new mongoose.Types.ObjectId(listId);
+  const wordDoc = await Word.findOne({ value: normalizedValue });
+
+  if (wordDoc) {
+    if (!wordDoc.ownedByLists.some(ctx => ctx.listId.toString() === listId)) {
+      wordDoc.ownedByLists.push({ listId: listObjectId, meaning, learnedPoint: 0 });
+      await wordDoc.save();
+    }
+  } else {
+    await Word.create({
+      value: normalizedValue,
+      ownedByLists: [{ listId: listObjectId, meaning, learnedPoint: 0 }],
+    });
+  }
+}
+
+
+/**
  * POST /api/voice/session
- * Generate ephemeral token for voice agent
+ * Mock voice session endpoint retained for POC/legacy clients.
  */
 router.post('/session',
   voiceSessionLimit,
@@ -35,7 +82,6 @@ router.post('/session',
   ],
   async (req: Request, res: Response) => {
     try {
-      // Check validation errors
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
         return res.status(400).json({
@@ -45,18 +91,16 @@ router.post('/session',
       }
 
       const { listId } = req.body;
-      const userId = req.headers['user-id'] as string;
+      const userId = resolveUserId(req);
 
-      if (!userId) {
+      if (!userId || userId === 'anonymous') {
         return res.status(401).json({
           error: 'User ID is required',
         });
       }
 
-      // Get user's language preferences
       const userLanguages = await getUserLanguages(userId);
 
-      // Get the word list to provide context
       const wordList = await WordList.findById(listId);
       if (!wordList) {
         return res.status(404).json({
@@ -64,7 +108,6 @@ router.post('/session',
         });
       }
 
-      // Mock voice session endpoint since we bypassed WebRTC in the POC
       res.json({
         success: true,
         data: {
@@ -85,9 +128,7 @@ router.post('/session',
       });
     } catch (error) {
       console.error('Voice session creation error:', error);
-      
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-      
       res.status(500).json({
         error: 'Failed to create voice session',
         message: errorMessage,
@@ -99,15 +140,18 @@ router.post('/session',
 
 /**
  * GET /api/voice/token
- * Generate LiveKit access token for multimodal agent
+ * Generate LiveKit access token for the multimodal voice agent.
  */
 router.get('/token', async (req: Request, res: Response) => {
   try {
     const listId = req.query.listId as string;
-    const userId = req.headers['user-id'] as string || 'anonymous';
-    
+    const userId = resolveUserId(req);
+
     if (!listId) {
       return res.status(400).json({ error: 'List ID is required' });
+    }
+    if (!userId || userId === 'anonymous') {
+      return res.status(401).json({ error: 'User ID is required' });
     }
 
     const { LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;
@@ -117,32 +161,33 @@ router.get('/token', async (req: Request, res: Response) => {
 
     // Get user's language preferences
     const userLanguages = await getUserLanguages(userId);
-    
+
     // Get list context
     const wordList = await WordList.findById(listId);
     if (!wordList) {
       return res.status(404).json({ error: 'Word list not found' });
     }
 
-    const roomName = `room-${userId}-${Date.now()}`;
-    const participantIdentity = `user-${userId}`;
+    // Normalize to full language NAMES so the agent's greeting templates match.
+    const targetLanguageName = getLanguageName(userLanguages.targetLanguage);
+    const baseLanguageName = getLanguageName(userLanguages.baseLanguage);
+
+    // Stable room per (user, list) so re-opening the same conversation reuses
+    // a (possibly still-warm) room instead of cold-starting a new one.
+    const safeUserId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeListId = String(listId).replace(/[^a-zA-Z0-9_-]/g, '');
+    const roomName = `room-${safeUserId}-${safeListId}`;
+    const participantIdentity = `user-${safeUserId}`;
 
     const metadata = JSON.stringify({
-      targetLanguage: userLanguages.targetLanguage,
-      baseLanguage: userLanguages.baseLanguage,
+      targetLanguage: targetLanguageName,
+      baseLanguage: baseLanguageName,
       context: wordList.context || wordList.description || wordList.name
     });
 
-    // FIX #1: Create the room BEFORE dispatching the agent
+    // Create the room BEFORE dispatching the agent
     try {
-      const { RoomServiceClient } = require('livekit-server-sdk');
-      const roomClient = new RoomServiceClient(
-        process.env.LIVEKIT_URL || 'wss://wood-3gd3kniy.livekit.cloud',
-        LIVEKIT_API_KEY,
-        LIVEKIT_API_SECRET
-      );
-
-      await roomClient.createRoom({
+      await roomServiceClient.createRoom({
         name: roomName,
         emptyTimeout: 10 * 60, // 10 minutes timeout
         maxParticipants: 0,
@@ -156,17 +201,10 @@ router.get('/token', async (req: Request, res: Response) => {
       console.log(`[Voice] Room already exists: ${roomName} (fine)`);
     }
 
-    // FIX #2: Dispatch agent AFTER room exists
+    // Dispatch agent AFTER the room exists (metadata travels with the dispatch)
     try {
-      const { AgentDispatchClient } = require('livekit-server-sdk');
-      const dispatchClient = new AgentDispatchClient(
-        process.env.LIVEKIT_URL || 'wss://wood-3gd3kniy.livekit.cloud',
-        LIVEKIT_API_KEY,
-        LIVEKIT_API_SECRET
-      );
-      
       const dispatch = await dispatchClient.createDispatch(roomName, 'voice-tutor', { metadata });
-      console.log(`[Voice] ✅ Agent dispatched: id=${dispatch.id}, status=${dispatch.status}`);
+      console.log(`[Voice] ✅ Agent dispatched: id=${dispatch.id}, state=${dispatch.state}`);
     } catch (dispatchErr: any) {
       console.error('[Voice] ❌ Failed to dispatch agent:', dispatchErr?.message || dispatchErr);
       return res.status(503).json({
@@ -179,7 +217,7 @@ router.get('/token', async (req: Request, res: Response) => {
       identity: participantIdentity,
       metadata: metadata
     });
-    
+
     at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true });
 
     res.json({
@@ -195,7 +233,7 @@ router.get('/token', async (req: Request, res: Response) => {
 
 /**
  * POST /api/voice/chat
- * Turn-based chat for POC (replaces Realtime API)
+ * Turn-based chat (POC). Replaced by the multimodal agent for the main flow.
  */
 router.post('/chat',
   voiceSessionLimit,
@@ -207,14 +245,17 @@ router.post('/chat',
   async (req: Request, res: Response) => {
     try {
       const { message, history = [], context } = req.body;
-      const userId = req.headers['user-id'] as string;
-      
+      const userId = resolveUserId(req);
+      if (!userId || userId === 'anonymous') {
+        return res.status(401).json({ error: 'User ID is required' });
+      }
+
       let wordsContext = '';
       if (context?.listId) {
-        const words = await Word.find({ 
-          ownedByLists: { $elemMatch: { listId: context.listId } } 
+        const words = await Word.find({
+          ownedByLists: { $elemMatch: { listId: context.listId } }
         });
-        
+
         if (words && words.length > 0) {
           const wordsList = words.map(w => {
             const listContext = w.ownedByLists.find((ctx: any) => ctx.listId.toString() === context.listId);
@@ -223,12 +264,12 @@ router.post('/chat',
           wordsContext = `\nThe vocabulary words in this list are:\n${wordsList}\n\nYou should act as a conversation partner and language tutor. Try to naturally weave these vocabulary words into the conversation, ask questions that encourage the user to use them, and gently correct their usage if appropriate.`;
         }
       }
-      
+
       const targetLang = context?.userLanguages?.targetLanguage || 'English';
       const baseLang = context?.userLanguages?.baseLanguage || 'English';
-      
-      const systemMessage = `You are a helpful language learning tutor. 
-Context: ${context?.listName || 'General vocabulary'}. 
+
+      const systemMessage = `You are a helpful language learning tutor.
+Context: ${context?.listName || 'General vocabulary'}.
 Description: ${context?.description || 'None'}.
 Base Language: ${baseLang}.
 CRITICAL RULES:
@@ -293,23 +334,9 @@ Hello, how are you today? Shall I add the word "digital" to your list?`;
             try {
               const args = JSON.parse(toolCall.function.arguments);
               const listIdStr = context?.listId;
-              
+
               if (listIdStr && args.word && args.meaning) {
-                const normalizedValue = args.word.toLowerCase().trim();
-                let wordDoc = await Word.findOne({ value: normalizedValue });
-                
-                if (wordDoc) {
-                  if (!wordDoc.ownedByLists.some(ctx => ctx.listId.toString() === listIdStr)) {
-                    wordDoc.ownedByLists.push({ listId: new mongoose.Types.ObjectId(listIdStr), meaning: args.meaning, learnedPoint: 0 });
-                    await wordDoc.save();
-                  }
-                } else {
-                  await Word.create({
-                    value: normalizedValue,
-                    ownedByLists: [{ listId: new mongoose.Types.ObjectId(listIdStr), meaning: args.meaning, learnedPoint: 0 }]
-                  });
-                }
-                
+                await addWordToList(listIdStr, args.word, args.meaning);
                 messages.push({
                   role: 'tool',
                   tool_call_id: toolCall.id,
@@ -339,39 +366,25 @@ Hello, how are you today? Shall I add the word "digital" to your list?`;
           messages,
           tools: tools as any
         });
-        
+
         responseMessage = response.choices[0].message;
       }
 
       let finalContent = responseMessage.content || '';
-      
-      // Some LLM providers leak tool calls directly into the content string
+
+      // Some LLM providers leak tool calls directly into the content string.
       // Format: Function=add_word_to_list>{"word": "...", "meaning": "..."}</function>
       const leakedFunctionMatch = finalContent.match(/Function=([a-zA-Z0-9_]+)>(\{.*?\})<\/function>/s);
       if (leakedFunctionMatch) {
         const [fullMatch, funcName, argsStr] = leakedFunctionMatch;
         finalContent = finalContent.replace(fullMatch, '').trim(); // Remove it from spoken text
-        
+
         if (funcName === 'add_word_to_list') {
           try {
             const args = JSON.parse(argsStr);
             const listIdStr = context?.listId;
-            
             if (listIdStr && args.word && args.meaning) {
-              const normalizedValue = args.word.toLowerCase().trim();
-              let wordDoc = await Word.findOne({ value: normalizedValue });
-              
-              if (wordDoc) {
-                if (!wordDoc.ownedByLists.some(ctx => ctx.listId.toString() === listIdStr)) {
-                  wordDoc.ownedByLists.push({ listId: new mongoose.Types.ObjectId(listIdStr), meaning: args.meaning, learnedPoint: 0 });
-                  await wordDoc.save();
-                }
-              } else {
-                await Word.create({
-                  value: normalizedValue,
-                  ownedByLists: [{ listId: new mongoose.Types.ObjectId(listIdStr), meaning: args.meaning, learnedPoint: 0 }]
-                });
-              }
+              await addWordToList(listIdStr, args.word, args.meaning);
             }
           } catch (err) {
             console.error('Failed to parse or execute leaked tool call:', err);

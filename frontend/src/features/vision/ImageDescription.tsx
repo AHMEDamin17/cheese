@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useToast } from '../components/ui/Toast';
-import { apiService } from '../services/api';
-import { ImageDescriptionAnalysis, WordList } from '../types';
-import PronunciationButton from '../components/PronunciationButton';
-import { ViewHeader } from '../components/ui/ViewHeader';
-import { Button } from '../components/ui/Button';
+import { useToast } from '../../components/ui/Toast';
+import { apiService } from '../../services/api';
+import { ImageDescriptionAnalysis, WordList } from '../../types';
+import PronunciationButton from '../../components/PronunciationButton';
+import { ViewHeader } from '../../components/ui/ViewHeader';
+import { Button } from '../../components/ui/Button';
 
 type ExerciseState = 'setup' | 'describing' | 'results';
 

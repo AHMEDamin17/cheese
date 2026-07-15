@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useToast } from '../components/ui/Toast';
-import { apiService } from '../services/api';
-import { WordDetail, SentenceExample, WordList } from '../types';
-import { Button } from '../components/ui/Button';
-import { BackLink } from '../components/ui/BackLink';
+import { useToast } from '../../components/ui/Toast';
+import { apiService } from '../../services/api';
+import { WordDetail, SentenceExample, WordList } from '../../types';
+import { Button } from '../../components/ui/Button';
+import { BackLink } from '../../components/ui/BackLink';
 import { FaVolumeUp, FaQuoteLeft, FaLayerGroup, FaBookOpen, FaMagic, FaImage, FaPlus, FaCheck, FaTimes } from 'react-icons/fa';
-import { PronunciationButton } from '../components/PronunciationButton';
+import { PronunciationButton } from '../../components/PronunciationButton';
 
 export const WordDetailPage: React.FC = () => {
   const { wordId } = useParams<{ wordId: string }>();

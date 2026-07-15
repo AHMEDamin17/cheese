@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Modal } from '../components/ui/Modal';
-import { useToast } from '../components/ui/Toast';
-import { useDisclosure } from '../hooks/useDisclosure';
-import { apiService } from '../services/api';
-import { Template } from '../types';
-import { ViewHeader } from '../components/ui/ViewHeader';
-import { Button } from '../components/ui/Button';
+import { Modal } from '../../components/ui/Modal';
+import { useToast } from '../../components/ui/Toast';
+import { useDisclosure } from '../../hooks/useDisclosure';
+import { apiService } from '../../services/api';
+import { Template } from '../../types';
+import { ViewHeader } from '../../components/ui/ViewHeader';
+import { Button } from '../../components/ui/Button';
 import { FaBriefcase, FaGraduationCap, FaLaptopCode, FaHeartbeat, FaUtensils, FaBookOpen } from 'react-icons/fa';
-import { EmptyState } from '../components/ui/EmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const categoryIcons: Record<string, React.ElementType> = {
   'Business': FaBriefcase,

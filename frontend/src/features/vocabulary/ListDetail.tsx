@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useToast } from '../components/ui/Toast';
-import { useDisclosure } from '../hooks/useDisclosure';
-import { apiService } from '../services/api';
-import { Word, WordList, UserPreferences } from '../types';
-import { AddWordModal } from '../components/AddWordModal';
-import { BackLink } from '../components/ui/BackLink';
-import { Button } from '../components/ui/Button';
-import { ProgressTrack } from '../components/ui/ProgressTrack';
-import { Pill } from '../components/ui/Pill';
+import { useToast } from '../../components/ui/Toast';
+import { useDisclosure } from '../../hooks/useDisclosure';
+import { apiService } from '../../services/api';
+import { Word, WordList, UserPreferences } from '../../types';
+import { AddWordModal } from '../../components/AddWordModal';
+import { BackLink } from '../../components/ui/BackLink';
+import { Button } from '../../components/ui/Button';
+import { ProgressTrack } from '../../components/ui/ProgressTrack';
+import { Pill } from '../../components/ui/Pill';
 import { FaVolumeUp, FaPlus, FaSearch, FaTrash } from 'react-icons/fa';
-import { EmptyState } from '../components/ui/EmptyState';
-import { Modal } from '../components/ui/Modal';
-import { PronunciationButton } from '../components/PronunciationButton';
-import { VoiceAgent } from '../agents/voice-agent/component';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { Modal } from '../../components/ui/Modal';
+import { PronunciationButton } from '../../components/PronunciationButton';
+import { VoiceAgent } from '../../agents/voice-agent/component';
 
 export const ListDetail: React.FC = () => {
   const navigate = useNavigate();

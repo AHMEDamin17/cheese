@@ -207,7 +207,7 @@ export const apiService = {
     api.post('/api/vocabulary/get-word-details', { word, context }),
 
   // Audio & Pronunciation
-  generateAudio: (text: string, language?: string, voice?: string, speed?: number): ApiResponse<{
+  generateAudio: (text: string, language?: string, voice?: string, speed?: number, signal?: AbortSignal): ApiResponse<{
     success: boolean;
     data: {
       audioUrl: string;
@@ -215,7 +215,7 @@ export const apiService = {
       voice: string;
       duration?: number;
     };
-  }> => api.post('/api/audio/generate', { text, language, voice, speed }),
+  }> => api.post('/api/audio/generate', { text, language, voice, speed }, { signal }),
 
   generateWordPronunciation: (word: string, language?: string, context?: string): ApiResponse<{
     success: boolean;
@@ -275,12 +275,12 @@ export const apiService = {
   }> => api.post('/api/voice/session', { listId }),
 
   // Chat Endpoint for POC
-  sendChatMessage: (message: string, history?: Array<{role: string, content: string}>, context?: any): ApiResponse<{
+  sendChatMessage: (message: string, history?: Array<{role: string, content: string}>, context?: any, signal?: AbortSignal): ApiResponse<{
     success: boolean;
     data: {
       reply: string;
       translation?: string;
       targetLanguage?: string;
     };
-  }> => api.post('/api/voice/chat', { message, history, context }),
+  }> => api.post('/api/voice/chat', { message, history, context }, { signal }),
 };

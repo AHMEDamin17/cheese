@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FaCheck, FaTimes, FaRobot, FaCamera, FaPlus, FaArrowLeft, FaRedo } from 'react-icons/fa';
-import { apiService } from '../services/api';
-import { VocabularyWord, WordList } from '../types';
-import PronunciationButton from '../components/PronunciationButton';
-import { useToast } from '../components/ui/Toast';
-import { Modal } from '../components/ui/Modal';
-import { useDisclosure } from '../hooks/useDisclosure';
-import { Button } from '../components/ui/Button';
+import { apiService } from '../../services/api';
+import { VocabularyWord, WordList } from '../../types';
+import PronunciationButton from '../../components/PronunciationButton';
+import { useToast } from '../../components/ui/Toast';
+import { Modal } from '../../components/ui/Modal';
+import { useDisclosure } from '../../hooks/useDisclosure';
+import { Button } from '../../components/ui/Button';
 
 export const WordLearningSession: React.FC = () => {
   const location = useLocation();

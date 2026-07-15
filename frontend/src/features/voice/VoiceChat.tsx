@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useToast } from '../components/ui/Toast';
+import { useToast } from '../../components/ui/Toast';
 import {
   FaMicrophone,
   FaRobot,
@@ -13,7 +13,7 @@ import {
   FaStar,
   FaHeart,
 } from 'react-icons/fa';
-import { useVoiceAgent, VoiceAgentConfig, VoiceAgentStatus, ConversationMessage } from '../agents';
+import { useVoiceAgent, VoiceAgentConfig, VoiceAgentStatus, ConversationMessage } from '../../agents';
 
 // ── Keyframe CSS injected once ────────────────────────────────────────────────
 const globalStyles = `

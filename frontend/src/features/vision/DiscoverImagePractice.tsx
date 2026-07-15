@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ViewHeader } from '../components/ui/ViewHeader';
-import { Button } from '../components/ui/Button';
-import { useToast } from '../components/ui/Toast';
-import { apiService } from '../services/api';
-import { DiscoverPracticeAnalysisResult, WordList } from '../types';
-import { Modal } from '../components/ui/Modal';
-import PronunciationButton from '../components/PronunciationButton';
+import { ViewHeader } from '../../components/ui/ViewHeader';
+import { Button } from '../../components/ui/Button';
+import { useToast } from '../../components/ui/Toast';
+import { apiService } from '../../services/api';
+import { DiscoverPracticeAnalysisResult, WordList } from '../../types';
+import { Modal } from '../../components/ui/Modal';
+import PronunciationButton from '../../components/PronunciationButton';
 import { FaCheck, FaPlus, FaSpinner, FaMagic, FaArrowLeft } from 'react-icons/fa';
-import { useSafeAsync } from '../hooks/useSafeAsync';
+import { useSafeAsync } from '../../hooks/useSafeAsync';
 
 type PracticeState = 'loading_image' | 'writing' | 'analyzing' | 'results';
 

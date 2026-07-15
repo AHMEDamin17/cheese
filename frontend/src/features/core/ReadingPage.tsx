@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { useToast } from '../components/ui/Toast';
-import { LightReading } from '../types';
-import { BackLink } from '../components/ui/BackLink';
-import { Button } from '../components/ui/Button';
+import { useToast } from '../../components/ui/Toast';
+import { LightReading } from '../../types';
+import { BackLink } from '../../components/ui/BackLink';
+import { Button } from '../../components/ui/Button';
 import { FaClock, FaBookOpen } from 'react-icons/fa';
-import { apiService } from '../services/api';
+import { apiService } from '../../services/api';
 
 export const ReadingPage: React.FC = () => {
   const { listId } = useParams<{ listId: string }>();

@@ -1,21 +1,19 @@
 """
-LiveKit Voice Tutor Agent — FIXED VERSION.
+LiveKit Voice Tutor Agent.
 
-CRITICAL BUGS FIXED (compared to the version that wasn't responding):
-  1. session.generate_reply() was NOT awaited — coroutine created but never
-     executed, so the greeting never played AND entrypoint returned immediately,
-     causing the worker to think the job was done.
-  2. No mechanism to keep entrypoint alive — after generate_reply (which wasn't
-     awaited anyway), the function returned and the worker ended the job.
-  3. Participant metadata read after a blind 1s sleep — fragile, failed silently.
-     Now polls for up to 10s with proper logging.
-  4. No error handling — any exception silently killed the agent.
+Performance/robustness fixes vs. previous version:
+  * Reads dispatch metadata directly from the job (instant) instead of
+    polling remote_participants for up to 3s — shaves startup latency.
+  * Normalizes language values: accepts BOTH codes ("fr") and names
+    ("French") so the greeting templates and instructions always match.
+  * Clean keep-alive: blocks on a single Event set on room disconnect
+    instead of a busy poll loop.
+  * Defensive error handling around every external step.
 """
 import os
 import json
 import asyncio
 import logging
-import sys
 
 from dotenv import load_dotenv
 from livekit.agents import AutoSubscribe, JobContext, WorkerOptions, cli
@@ -29,6 +27,35 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+
+
+# ─── Language normalization ─────────────────────────────────────────────────
+
+# Map ISO code -> English name. The DB/preferences store codes (e.g. "fr"),
+# but the greeting templates below are keyed by the full English name.
+_LANG_CODE_TO_NAME: dict[str, str] = {
+    "en": "English", "tr": "Turkish", "es": "Spanish", "de": "German",
+    "fr": "French", "it": "Italian", "pt": "Portuguese", "ru": "Russian",
+    "ja": "Japanese", "ko": "Korean", "zh": "Chinese", "ar": "Arabic",
+    "hi": "Hindi", "nl": "Dutch", "pl": "Polish", "sv": "Swedish",
+}
+
+
+def _normalize_language(value: str | None) -> str:
+    """Accept a code or a name and return the canonical English name."""
+    if not value:
+        return "English"
+    value = value.strip()
+    cap = value.capitalize()
+    # Already a known full name (matches a greeting template).
+    if cap in _GREETING_TEMPLATES:
+        return cap
+    # Try as an ISO code.
+    mapped = _LANG_CODE_TO_NAME.get(value.lower())
+    if mapped:
+        return mapped
+    # Unknown — pass through capitalized so the model still has something.
+    return cap or "English"
 
 
 # ─── Language-specific greeting templates ──────────────────────────────────
@@ -89,6 +116,31 @@ _GREETING_TEMPLATES: dict[str, str] = {
         "'مرحباً! أنا معلمك للغة العربية. ماذا تود أن تتدرب عليه اليوم؟' "
         "جملتان قصيرتان كحد أقصى."
     ),
+    "Turkish": (
+        "Öğrenciyi Türkçe olarak sıcak bir şekilde selamlayın. Örneğin "
+        "'Merhaba! Ben Türkçe öğretmeninizim. Bugün ne alıştırmak istersiniz?' "
+        "gibi bir şey söyleyin. En fazla 1-2 kısa cümle."
+    ),
+    "Hindi": (
+        "Hindi mein learner ka svagat karein. Kuch is tarah kahiye "
+        "'Namaste! Main aapka Hindi tutor hoon. Aaj aap kya abhyas karna chahenge?' "
+        "1-2 chhote vakya rakhein."
+    ),
+    "Dutch": (
+        "Begroet de leerling hartelijk in het Nederlands. Zeg iets als "
+        "'Hallo! Ik ben je Nederlands-docent. Wat wil je vandaag oefenen?' "
+        "Maximaal 1-2 korte zinnen."
+    ),
+    "Polish": (
+        "Powitaj uczucia po polsku. Powiedz coś w stylu "
+        "'Cześć! Jestem twoim nauczycielem języka polskiego. Co chciałbyś dziś ćwiczyć?' "
+        "Maksymalnie 1-2 krótkie zdania."
+    ),
+    "Swedish": (
+        "Hälsa eleven varmt på svenska. Säg något i stil med "
+        "'Hej! Jag är din svensklärare. Vad vill du öva idag?' "
+        "Högst 1-2 korta meningar."
+    ),
 }
 
 
@@ -100,43 +152,64 @@ def _get_greeting_instructions(target_lang: str) -> str:
     )
 
 
+# ─── Metadata loading ──────────────────────────────────────────────────────
+
+def _parse_metadata(raw: str | None) -> dict:
+    """Best-effort JSON parse of a metadata string."""
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except (json.JSONDecodeError, TypeError) as e:
+        log.warning(f"Could not parse metadata: {e}")
+        return {}
+
+
+def _load_context(ctx: JobContext) -> tuple[str, str]:
+    """
+    Resolve (target_language_name, context) as fast as possible.
+
+    1. Dispatch/job metadata is available immediately (no waiting).
+    2. Fall back to the user participant's metadata if present.
+    3. Fall back to defaults.
+    """
+    target_lang = "English"
+    context = "General conversation"
+
+    # Fast path: metadata carried by the dispatch/job itself.
+    meta = _parse_metadata(getattr(getattr(ctx, "job", None), "metadata", None))
+
+    # Fallback: the joining user participant carries the same metadata.
+    if not meta:
+        users = [
+            p for p in ctx.room.remote_participants.values()
+            if p.identity.startswith("user-")
+        ]
+        if users:
+            meta = _parse_metadata(users[0].metadata)
+        else:
+            log.debug("No user participant yet — using defaults")
+
+    if meta:
+        target_lang = meta.get("targetLanguage") or meta.get("target_language") or target_lang
+        context = meta.get("context") or context
+
+    return _normalize_language(target_lang), context
+
+
 # ─── Main entrypoint ────────────────────────────────────────────────────────
 
 async def entrypoint(ctx: JobContext):
     log.info("=== Agent job received ===")
 
-    # 1. Connect to the room
+    # 1. Connect to the room (audio only keeps it lightweight & low-latency)
     await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
     log.info(f"Connected to room: {ctx.room.name}")
 
-    # 2. Build instructions — try to read from participant metadata
-    target_lang = "French"
-    context = "General conversation"
-
-    # Poll for the USER participant (up to 3 seconds), ignoring other agents
-    participant = None
-    for attempt in range(15):
-        # Filter for actual users, ignoring LiveKit Cloud Sandbox agents
-        users = [p for p in ctx.room.remote_participants.values() if p.identity.startswith("user-")]
-        if users:
-            participant = users[0]
-            log.info(f"User participant found: {participant.identity} (attempt {attempt + 1})")
-            break
-        log.debug(f"Waiting for user participant... (attempt {attempt + 1}/15)")
-        await asyncio.sleep(0.2)
-
-    if participant and participant.metadata:
-        try:
-            meta = json.loads(participant.metadata)
-            target_lang = meta.get("targetLanguage", "French")
-            context = meta.get("context", "General conversation")
-            log.info(f"Metadata loaded — language: {target_lang}, topic: {context}")
-        except (json.JSONDecodeError, TypeError) as e:
-            log.warning(f"Could not parse participant metadata: {e}")
-    elif participant:
-        log.info("User participant has no metadata - using defaults")
-    else:
-        log.warning("No user participant found after 3s - using defaults")
+    # 2. Resolve language + context instantly from dispatch metadata
+    target_lang, context = _load_context(ctx)
+    log.info(f"Context loaded — language: {target_lang}, topic: {context}")
 
     # 3. Build the system instructions
     instructions = (
@@ -178,32 +251,38 @@ async def entrypoint(ctx: JobContext):
         log.error(f"Failed to start AgentSession: {e}", exc_info=True)
         raise
 
-    # 6. ═══ CRITICAL FIX: AWAIT the initial greeting ═══
-    #    In your original code this was:
-    #      session.generate_reply(...)  ← NOT awaited! Coroutine discarded!
-    #    The greeting never played AND entrypoint returned immediately.
+    # 6. Send the initial greeting as a background task so the session loop
+    #    isn't blocked by it.
     greeting = _get_greeting_instructions(target_lang)
+
     async def _send_greeting():
         try:
             await session.generate_reply(instructions=greeting)
             log.info("[OK] Initial greeting sent")
         except Exception as e:
             log.error(f"Failed to send greeting: {e}", exc_info=True)
+
     asyncio.create_task(_send_greeting())
 
-    # 7. ═══ CRITICAL FIX: Keep entrypoint alive ═══
-    #    Without this, the function returns → worker ends the job → agent dies.
-    #    The AgentSession handles conversation internally (user speaks → model
-    #    responds), but entrypoint must not return until the room is closed.
+    # 7. Keep the entrypoint alive until the room closes. The AgentSession
+    #    drives the conversation internally; this just prevents the worker
+    #    from ending the job prematurely.
     log.info("Agent is running. Waiting for conversation...")
+    disconnect_event = asyncio.Event()
+
+    def _on_disconnect(*_args):
+        disconnect_event.set()
+
+    ctx.room.on("disconnected", _on_disconnect)
     try:
-        while ctx.room.isconnected():
-            await asyncio.sleep(0.5)
+        await disconnect_event.wait()
     except asyncio.CancelledError:
         log.info("Job was cancelled")
-    except Exception as e:
-        log.error(f"Unexpected error in main loop: {e}", exc_info=True)
     finally:
+        try:
+            ctx.room.off("disconnected", _on_disconnect)
+        except Exception:
+            pass
         log.info("=== Agent shutting down ===")
 
 

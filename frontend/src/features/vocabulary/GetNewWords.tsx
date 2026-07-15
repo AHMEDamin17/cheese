@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ViewHeader } from '../components/ui/ViewHeader';
-import { Button } from '../components/ui/Button';
-import { apiService } from '../services/api';
-import { useToast } from '../components/ui/Toast';
+import { ViewHeader } from '../../components/ui/ViewHeader';
+import { Button } from '../../components/ui/Button';
+import { apiService } from '../../services/api';
+import { useToast } from '../../components/ui/Toast';
 import { FaRandom, FaImage } from 'react-icons/fa';
 
 const DIFFICULTY_OPTIONS = [
