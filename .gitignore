@@ -61,8 +61,10 @@ out/
 
 # IDE / Scratch
 .kiro/
+.zcode/
 fix_hooks.js
 latency-poc-test.js
 testcase.md
 under.md
 WordPecker_PoC_*.md
+scripts/bundle_code.js

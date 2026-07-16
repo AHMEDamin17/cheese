@@ -8,7 +8,6 @@ export interface IUserPreferences extends Document {
   targetLanguage: string;
   exp: number;
   level: number;
-  dailyGoal: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,10 +43,6 @@ const userPreferencesSchema = new Schema<IUserPreferences>({
   level: {
     type: Number,
     default: 1
-  },
-  dailyGoal: {
-    type: Number,
-    default: 15
   }
 }, {
   timestamps: true

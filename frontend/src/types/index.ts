@@ -112,7 +112,6 @@ export interface UserPreferences {
   targetLanguage: string;
   exp?: number;
   level?: number;
-  dailyGoal?: number;
 }
 
 export interface VocabularyRecommendation {

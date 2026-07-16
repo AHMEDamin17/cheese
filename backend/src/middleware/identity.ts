@@ -22,6 +22,14 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger';
 
+declare global {
+  namespace Express {
+    interface Request {
+      user?: { id: string };
+    }
+  }
+}
+
 const USER_SECRET = process.env.USER_SECRET || '';
 const SIGNING_ENABLED = process.env.ENABLE_USER_SIGNING === 'true' && USER_SECRET.length > 0;
 
