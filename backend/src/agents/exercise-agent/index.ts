@@ -10,7 +10,7 @@ const promptContent = fs.readFileSync(promptPath, 'utf-8');
 export const exerciseAgent = new Agent({
   name: 'Exercise Agent',
   instructions: promptContent,
-  outputType: ExerciseResult,
+  // outputType: ExerciseResult, // Disabled for Groq compatibility
   model: 'llama-3.3-70b-versatile',
   modelSettings: {
     temperature: 0.7,

@@ -44,6 +44,9 @@ __pycache__/
 *.pyc
 agent/.env
 
+# Archives (e.g. source snapshots — never commit these large binaries)
+*.zip
+
 # OS Files
 Thumbs.db
 ehthumbs.db
@@ -58,8 +61,10 @@ out/
 
 # IDE / Scratch
 .kiro/
+.zcode/
 fix_hooks.js
 latency-poc-test.js
 testcase.md
 under.md
 WordPecker_PoC_*.md
+scripts/bundle_code.js

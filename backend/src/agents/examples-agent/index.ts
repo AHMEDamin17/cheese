@@ -10,7 +10,7 @@ const promptContent = fs.readFileSync(promptPath, 'utf-8');
 export const examplesAgent = new Agent({
   name: 'Examples Agent',
   instructions: promptContent,
-  outputType: ExamplesResult,
+  // outputType: ExamplesResult, // Disabled for Groq compatibility
   model: 'llama-3.1-8b-instant',
   modelSettings: {
     temperature: 0.7,

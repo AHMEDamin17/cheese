@@ -36,8 +36,7 @@ router.get('/', async (req: Request, res: Response) => {
       baseLanguage: preferences.baseLanguage,
       targetLanguage: preferences.targetLanguage,
       exp: preferences.exp ?? 0,
-      level: preferences.level ?? 1,
-      dailyGoal: preferences.dailyGoal ?? 15
+      level: preferences.level ?? 1
     });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : 'Failed to fetch preferences' });
@@ -47,7 +46,7 @@ router.get('/', async (req: Request, res: Response) => {
 router.put('/', validate(updatePreferencesSchema), async (req, res) => {
   try {
     const userId = getUserId(req);
-    const { exerciseTypes, baseLanguage, targetLanguage, dailyGoal } = req.body;
+    const { exerciseTypes, baseLanguage, targetLanguage } = req.body;
     
     const updateData: Record<string, any> = { userId };
     
@@ -63,7 +62,6 @@ router.put('/', validate(updatePreferencesSchema), async (req, res) => {
     
     if (baseLanguage) updateData.baseLanguage = baseLanguage;
     if (targetLanguage) updateData.targetLanguage = targetLanguage;
-    if (dailyGoal !== undefined) updateData.dailyGoal = dailyGoal;
 
     const preferences = await UserPreferences.findOneAndUpdate(
       { userId },
@@ -76,8 +74,7 @@ router.put('/', validate(updatePreferencesSchema), async (req, res) => {
       baseLanguage: preferences.baseLanguage,
       targetLanguage: preferences.targetLanguage,
       exp: preferences.exp ?? 0,
-      level: preferences.level ?? 1,
-      dailyGoal: preferences.dailyGoal ?? 15
+      level: preferences.level ?? 1
     });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : 'Failed to update preferences' });

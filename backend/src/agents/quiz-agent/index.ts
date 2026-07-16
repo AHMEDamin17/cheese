@@ -10,7 +10,7 @@ const promptContent = fs.readFileSync(promptPath, 'utf-8');
 export const quizAgent = new Agent({
   name: 'Quiz Agent',
   instructions: promptContent,
-  outputType: QuizResult,
+  // outputType: QuizResult, // Disabled for Groq compatibility
   model: 'llama-3.3-70b-versatile',
   modelSettings: {
     temperature: 0.7,

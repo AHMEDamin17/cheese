@@ -136,7 +136,7 @@ router.put('/:listId/learned-points', validate(updatePointsSchema), async (req, 
     if (score > 0) {
       let prefs = await UserPreferences.findOne({ userId });
       if (!prefs) {
-        prefs = new UserPreferences({ userId, baseLanguage: 'en', targetLanguage: 'en', exp: 0, level: 1, dailyGoal: 15 });
+        prefs = new UserPreferences({ userId, baseLanguage: 'en', targetLanguage: 'en', exp: 0, level: 1 });
       }
       prefs.exp += score;
       

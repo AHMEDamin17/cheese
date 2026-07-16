@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   LiveKitRoom,
   VoiceAssistantControlBar,
@@ -13,6 +13,24 @@ import type { AgentState } from '@livekit/components-react';
 import { FaRobot, FaTimes } from 'react-icons/fa';
 import { VoiceAgentProps } from './types';
 import { Modal } from '../../components/ui/Modal';
+
+const globalStyles = `
+  @keyframes gentlePulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 40px rgba(14, 165, 233, 0.15); }
+    50% { transform: scale(1.05); box-shadow: 0 0 60px rgba(124, 58, 237, 0.25); }
+  }
+  @keyframes activeShake {
+    0% { transform: scale(1.1) translate(0, 0); box-shadow: 0 0 60px rgba(124, 58, 237, 0.3); }
+    25% { transform: scale(1.12) translate(1px, 2px); box-shadow: 0 0 80px rgba(14, 165, 233, 0.4); }
+    50% { transform: scale(1.08) translate(-1px, -1px); box-shadow: 0 0 50px rgba(124, 58, 237, 0.3); }
+    75% { transform: scale(1.11) translate(-2px, 1px); box-shadow: 0 0 90px rgba(14, 165, 233, 0.45); }
+    100% { transform: scale(1.1) translate(0, 0); box-shadow: 0 0 60px rgba(124, 58, 237, 0.3); }
+  }
+  @keyframes thinkingPulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 30px rgba(245, 158, 11, 0.2); }
+    50% { transform: scale(1.02); box-shadow: 0 0 50px rgba(245, 158, 11, 0.4); }
+  }
+`;
 
 const AgentAudioRenderer: React.FC = () => {
   const room = useRoomContext();
@@ -88,13 +106,9 @@ const AgentAudioRenderer: React.FC = () => {
   return <audio ref={audioRef} autoPlay playsInline style={{ display: 'none' }} />;
 };
 
-// ── Agent UI (inside LiveKitRoom) ──────────────────────────────────────
-const AgentUI: React.FC<{ listName: string }> = ({ listName }) => {
+const AgentUI: React.FC<{ listName: string, onClose: () => void }> = ({ listName, onClose }) => {
   const connectionState = useConnectionState();
 
-  // FIXED: wrap useVoiceAssistant in try/catch boundary
-  // If the agent protocol isn't fully compatible, this hook can throw
-  // and crash the entire component — killing all audio.
   let agentState: AgentState | undefined = 'initializing' as AgentState;
   let audioTrack: any = undefined;
 
@@ -113,49 +127,84 @@ const AgentUI: React.FC<{ listName: string }> = ({ listName }) => {
     switch (agentState) {
       case 'initializing': return 'Agent is waking up...';
       case 'listening': return 'Listening...';
-      case 'thinking': return 'Agent is thinking...';
-      case 'speaking': return 'Agent is speaking';
-      default: return 'Connected';
+      case 'thinking': return 'Thinking...';
+      case 'speaking': return 'Speaking...';
+      default: return "I'm ready! Tap the microphone to start.";
     }
   };
 
+  const isSpeaking = agentState === 'speaking';
+  const isListeningActive = agentState === 'listening';
+  const isThinking = agentState === 'thinking';
+  
+  let animationName = 'gentlePulse 4s ease-in-out infinite';
+  if (isSpeaking || isListeningActive) {
+      animationName = 'activeShake 1s ease-in-out infinite';
+  } else if (isThinking) {
+      animationName = 'thinkingPulse 2s ease-in-out infinite';
+  }
+
+  let orbBackground = 'linear-gradient(135deg, #0EA5E9, #7C3AED)';
+  if (isThinking) {
+      orbBackground = 'linear-gradient(135deg, #F59E0B, #F97316)';
+  } else if (connectionState === ConnectionState.Connecting || agentState === 'initializing') {
+      orbBackground = 'linear-gradient(135deg, #94A3B8, #CBD5E1)';
+  }
+
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gray-50">
-      <div className="flex flex-col items-center justify-center max-w-md w-full bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
-        <div className={`w-24 h-24 rounded-full flex items-center justify-center mb-6 transition-all duration-500 shadow-md
-          ${agentState === 'speaking' ? 'bg-purple-100 ring-4 ring-purple-50' :
-            agentState === 'listening' ? 'bg-blue-100 ring-4 ring-blue-50' :
-              agentState === 'thinking' ? 'bg-orange-100 animate-pulse' :
-                'bg-green-100'}`}
-        >
-          <FaRobot size={40} className={
-            agentState === 'speaking' ? 'text-purple-600' :
-              agentState === 'listening' ? 'text-blue-600' :
-                agentState === 'thinking' ? 'text-orange-600' :
-                  'text-green-600'
-          } />
+    <>
+      <style>{globalStyles}</style>
+      <div className="flex-1 flex flex-col items-center justify-center bg-[#FAFAFA] overflow-hidden relative w-full h-full">
+        {/* Background Gradients (Light theme) */}
+        <div className="absolute top-0 left-0 w-full h-full pointer-events-none" style={{ background: 'radial-gradient(circle at top right, rgba(14, 165, 233, 0.05), transparent 50%), radial-gradient(circle at bottom left, rgba(124, 58, 237, 0.05), transparent 50%)' }} />
+
+        {/* Central Orb Area */}
+        <div className="flex-1 flex flex-col items-center justify-center w-full max-w-4xl z-10 p-8">
+            <div className="relative mb-16">
+              {/* Outer Glow */}
+              <div 
+                className="absolute inset-0 rounded-full blur-3xl opacity-60"
+                style={{
+                  background: orbBackground,
+                  animation: animationName,
+                }}
+              />
+              {/* Inner Orb */}
+              <div 
+                  className="relative w-40 h-40 md:w-56 md:h-56 rounded-full flex items-center justify-center transition-all duration-500 overflow-hidden"
+                  style={{
+                      background: orbBackground,
+                      animation: animationName,
+                      boxShadow: 'inset -15px -15px 40px rgba(0,0,0,0.15), inset 15px 15px 40px rgba(255,255,255,0.5), 0 20px 40px rgba(0,0,0,0.05)'
+                  }}
+              >
+                {/* 3D Glass Effect Overlay */}
+                <div className="absolute inset-0 rounded-full pointer-events-none" style={{ background: 'linear-gradient(135deg, rgba(255,255,255,0.6) 0%, transparent 60%)' }} />
+              </div>
+            </div>
+
+            <h2 className="text-xl md:text-2xl font-medium text-gray-800 text-center max-w-lg transition-all duration-300 leading-relaxed min-h-[60px]">
+                {getStatusDisplay()}
+            </h2>
+            <p className="text-sm text-gray-500 font-medium mt-2">Topic: {listName}</p>
         </div>
-        <h3 className="text-xl font-bold text-gray-800 mb-2">LiveKit Voice Tutor</h3>
-        <p className="text-gray-500 font-medium mb-8 text-center">Topic: {listName}</p>
-        <div className="flex items-center gap-2 mb-8 bg-gray-50 px-4 py-2 rounded-full border border-gray-200">
-          <div className={`w-2.5 h-2.5 rounded-full ${connectionState === ConnectionState.Connected ? 'bg-green-500' :
-              connectionState === ConnectionState.Connecting ? 'bg-yellow-500 animate-pulse' :
-                'bg-red-500'
-            }`} />
-          <span className="text-sm font-semibold text-gray-700 tracking-wide uppercase">
-            {getStatusDisplay()}
-          </span>
-        </div>
-        {audioTrack && (
-          <div className="h-16 w-full flex items-center justify-center opacity-80 mb-6">
-            <BarVisualizer state={agentState} barCount={7} trackRef={audioTrack} />
-          </div>
-        )}
-        <div className="w-full flex justify-center">
-          <VoiceAssistantControlBar controls={{ leave: false, microphone: true }} />
+
+        {/* Bottom Controls Pill */}
+        <div className="mb-8 z-10 flex items-center gap-6 bg-white px-8 py-3 rounded-[40px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100">
+            <button 
+                onClick={onClose}
+                className="w-12 h-12 flex items-center justify-center rounded-full bg-gray-50 hover:bg-gray-100 text-gray-500 hover:text-gray-700 transition-colors"
+                title="Close"
+            >
+                <FaTimes size={18} />
+            </button>
+            
+            <div className="relative">
+              <VoiceAssistantControlBar controls={{ leave: false, microphone: true }} />
+            </div>
         </div>
       </div>
-    </div>
+    </>
   );
 };
 
@@ -200,20 +249,6 @@ export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="lg">
       <div className="flex flex-col h-[70vh] max-h-[700px] overflow-hidden bg-white">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-white shadow-sm z-10">
-          <div>
-            <h2 className="font-serif text-[20px] font-bold text-gray-900 tracking-tight">Gemini Voice Assistant</h2>
-            <p className="text-[13px] text-gray-500 font-medium mt-0.5">LiveKit Realtime Architecture</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors"
-          >
-            <FaTimes />
-          </button>
-        </div>
-
         {/* Body */}
         {error ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gray-50">
@@ -250,7 +285,7 @@ export const VoiceAgent: React.FC<VoiceAgentProps> = ({ config, isOpen, onClose 
               console.log('Disconnected from room');
             }}
           >
-            <AgentUI listName={config.listName} />
+            <AgentUI listName={config.listName} onClose={onClose} />
             <AgentAudioRenderer />
           </LiveKitRoom>
         )}

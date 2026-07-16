@@ -3,7 +3,7 @@ import { useToast } from '../../components/ui/Toast';
 import { apiService } from '../../services/api';
 import { ExerciseTypePreferences, UserPreferences } from '../../types';
 import { ViewHeader } from '../../components/ui/ViewHeader';
-import { FaGlobe, FaBullseye, FaCheck, FaCheckCircle } from 'react-icons/fa';
+import { FaGlobe, FaCheck, FaCheckCircle } from 'react-icons/fa';
 
 const exerciseTypeLabels = {
   multiple_choice: 'Multiple choice',
@@ -128,9 +128,9 @@ export const Settings: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div className="space-y-2">
-              <label className="block text-[15px] font-medium text-[var(--foreground)]">I speak</label>
-              <p className="text-[13px] text-[var(--text-secondary)] leading-snug">
+            <div className="flex flex-col h-full">
+              <label className="block text-[15px] font-medium text-[var(--foreground)] mb-1">I speak</label>
+              <p className="text-[13px] text-[var(--text-secondary)] leading-snug mb-3">
                 Your native language — translations and explanations appear in this language.
               </p>
               <input
@@ -138,12 +138,12 @@ export const Settings: React.FC = () => {
                 value={baseLanguageInput}
                 onChange={(e) => setBaseLanguageInput(e.target.value)}
                 onBlur={(e) => handleLanguageBlur('base', e.target.value)}
-                className="w-full mt-2 px-4 py-2 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] text-[15px] text-[var(--foreground)]"
+                className="w-full mt-auto px-4 py-2 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] text-[15px] text-[var(--foreground)]"
               />
             </div>
-            <div className="space-y-2">
-              <label className="block text-[15px] font-medium text-[var(--foreground)]">I'm learning</label>
-              <p className="text-[13px] text-[var(--text-secondary)] leading-snug">
+            <div className="flex flex-col h-full">
+              <label className="block text-[15px] font-medium text-[var(--foreground)] mb-1">I'm learning</label>
+              <p className="text-[13px] text-[var(--text-secondary)] leading-snug mb-3">
                 The language your new words will be in.
               </p>
               <input
@@ -151,53 +151,10 @@ export const Settings: React.FC = () => {
                 value={targetLanguageInput}
                 onChange={(e) => setTargetLanguageInput(e.target.value)}
                 onBlur={(e) => handleLanguageBlur('target', e.target.value)}
-                className="w-full mt-2 px-4 py-2 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] text-[15px] text-[var(--foreground)]"
+                className="w-full mt-auto px-4 py-2 bg-white border border-[var(--border)] rounded-lg focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] text-[15px] text-[var(--foreground)]"
               />
             </div>
           </div>
-        </div>
-
-        {/* Daily Goal Card */}
-        <div className="border border-[var(--border)] rounded-[12px] bg-white p-7 shadow-sm">
-          <div className="flex items-center gap-2 mb-6">
-            <div className="text-[var(--text-muted)] text-[10px] w-4 h-4 rounded-full border border-[var(--text-muted)] flex items-center justify-center">
-              <FaBullseye />
-            </div>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--foreground)]">Daily Goal</span>
-          </div>
-
-          <div className="flex justify-between items-baseline mb-4">
-            <div className="font-serif text-[34px] tracking-tight text-[var(--foreground)] flex items-baseline gap-2">
-              <input
-                type="number"
-                min="5"
-                max="50"
-                value={preferences.dailyGoal || 15}
-                onChange={async (e) => {
-                  const val = parseInt(e.target.value) || 5;
-                  const newPrefs = { ...preferences, dailyGoal: val };
-                  setPreferences(newPrefs);
-                }}
-                onBlur={async () => {
-                  await savePreferences(preferences);
-                }}
-                className="w-20 bg-transparent border-b-2 border-transparent focus:border-[var(--accent)] focus:outline-none text-center"
-              />
-              <span className="font-sans text-[15px] font-normal text-[var(--foreground)]">words per day</span>
-            </div>
-            <div className="text-[13px] font-medium text-[var(--foreground)]">5 - 50</div>
-          </div>
-
-          <div className="relative w-full h-2 bg-[#1F1B16] rounded-full overflow-hidden mb-6">
-            <div 
-              className="absolute top-0 left-0 h-full bg-[var(--surface-alt)] transition-all" 
-              style={{ width: `${Math.min(100, Math.max(0, ((preferences.dailyGoal || 15) - 5) / 45 * 100))}%` }}
-            ></div>
-          </div>
-
-          <p className="text-[15px] text-[var(--foreground)]">
-            A steady, sustainable pace. Most learners settle around 15.
-          </p>
         </div>
 
         {/* Exercise Types Card */}
