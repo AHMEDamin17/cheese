@@ -53,30 +53,32 @@ export const ReadingPage: React.FC = () => {
     }
   }, [location.state, listId, navigate, toast]);
 
+  const escapeHtml = (text: string): string => {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  };
+
   const renderHighlightedContent = () => {
     if (!reading) return '';
-    let processedText = reading.text;
+    let processedText = escapeHtml(reading.text);
     const sortedWords = [...reading.highlighted_words].sort((a, b) => b.word.length - a.word.length);
     
     sortedWords.forEach((hw, i) => {
-      const wordRegex = new RegExp(`\\b${hw.word}\\b`, 'gi');
+      const escapedWord = escapeHtml(hw.word);
+      const escapedRegexWord = escapedWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const wordRegex = new RegExp(`\\b${escapedRegexWord}\\b`, 'gi');
       processedText = processedText.replace(wordRegex, (match) => 
-        `<span class="relative inline-block cursor-pointer underline decoration-dotted decoration-[var(--text-muted)] underline-offset-4 decoration-2 hover:text-[var(--foreground)] transition-colors" data-word-id="word-${i}" onclick="document.dispatchEvent(new CustomEvent('toggleWord', { detail: 'word-${i}' }))">${match}</span>`
+        `<span class="relative inline-block cursor-pointer underline decoration-dotted decoration-[var(--text-muted)] underline-offset-4 decoration-2 hover:text-[var(--foreground)] transition-colors" data-word-id="word-${i}">${match}</span>`
       );
     });
     
     return processedText;
   };
 
-  useEffect(() => {
-    const handleToggleWord = (e: any) => {
-      setActiveWordId(prev => prev === e.detail ? null : e.detail);
-    };
-    document.addEventListener('toggleWord', handleToggleWord);
-    return () => {
-      document.removeEventListener('toggleWord', handleToggleWord);
-    };
-  }, []);
 
   if (loading) {
     return (
@@ -118,6 +120,13 @@ export const ReadingPage: React.FC = () => {
       <div
         className="font-serif text-[20px] md:text-[22px] leading-[1.8] text-[var(--foreground)] mb-16 relative"
         dangerouslySetInnerHTML={{ __html: renderHighlightedContent() }}
+        onClick={(e) => {
+          const target = e.target as HTMLElement;
+          const wordId = target.getAttribute('data-word-id');
+          if (wordId) {
+            setActiveWordId(prev => prev === wordId ? null : wordId);
+          }
+        }}
       />
       
       {activeWordId && (
